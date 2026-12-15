@@ -1,69 +1,79 @@
-# Repulsoracer P1
+# Repulsoracer P1  /  Meridian Test 03
 
-Repository for tracking the design of the Repulsoracer game.
+Solo time trial on the 6.447 km clockwise Meridian circuit. Two turbine engines tow the cockpit. Manage their shared pressure reservoir, keep the pod aligned and carry speed through four sectors.
 
-**Meridian · Test 02** is a solo time trial on a 6.447 km elevated circuit. The two engines bank under lateral thrust. The cockpit follows on a slower spring and the cables stretch across the gap. Braking and managing the swing affect the exit.
+## First launch on Windows
 
-## Run the Windows build
-
-Extract the whole Windows ZIP. Keep **Repulsoracer P1.exe** and **Repulsoracer P1.pck** together. Double-click the executable and hold RT or W to launch. The first gate starts the timer. Press Esc or Start for the controls and the most recent split in each sector. Press Q while paused to quit.
-
-## Open the project in Godot
-
-1. Extract the source or clone the repository. Use the standard Godot 4.5.1 editor for Windows x86_64.
-2. In Project Manager, click Import and choose project.godot. Open the project, wait for the scan and press F5. The main scene builds the 3D world and generates the engine audio at launch. The editor scene initially contains a single node.
-3. Use F8 to stop. To build a release, install matching export templates, choose Project → Export → Windows Desktop and select a writable destination. Transfer the Godot license and third-party notices with any Windows build.
+1. Extract the whole Windows ZIP. Keep **Repulsoracer P1.exe** and **Repulsoracer P1.pck** together. Double-click the EXE.
+2. Connect an 8BitDo Ultimate 2C by USB data cable or paired Windows receiver. Press a button to select it. Press Start or Esc to see the device name and controls. If missing, use Win+R and enter joy.cpl to check Windows recognition.
+3. Resume, hold RT or W and cross the timing gate. Use the upper middle display to plan braking. The arrows show direction. The speed is a suggested target in km/h. Check NEXT in linked turns.
+4. Keep Medium beam and Balanced vanes for the first run. Tap boost on a straight as soon as some pressure has built. If you miss a turn, ease back toward the road. Press Y or R to stop, repair and recenter.
 
 ## Controls
 
-Connect the 8BitDo Ultimate 2C using a USB data cable or the paired receiver in Windows mode. Press a button to select it if multiple pads are present. Check the device name in the pause panel. While unpaused, slowly squeeze each trigger. THR and BRK should rise independently from zero to full. If input is missing, check Windows Game Controllers with Win+R and joy.cpl.
-
 | Action | Xbox layout | Keyboard |
 | --- | --- | --- |
-| Thrust for both engines | RT | W or Up |
-| Brake | LT | S or Down |
-| Steer | Left stick | A / D or arrows |
+| Throttle | RT | W or Up |
+| Progressive brake | LT | S or Down (full) |
+| Steer | Left stick | A / D or Left / Right |
+| Tighter / wider vanes | LB / RB | Q / E |
+| Hold turbo | A | Shift |
+| Hold vent | X | Ctrl |
 | Air brake | B | Space |
 | Reset and repair | Y | R |
-| Beam | LB / RB | 1 Tight, 2 Medium, 3 Loose |
-| Pause or resume | Start | Esc, P or F1 |
+| Beam tighter / looser | D-pad left / right | 1 Tight, 2 Medium, 3 Loose |
+| Request or cancel next pit entry | D-pad up | F |
+| Pause / resume | Start | Esc, P or F1 |
+| Quit while paused | | End |
 
-F11 toggles fullscreen. F3 shows FPS. F4 switches between native 2× MSAA with glow, ambient occlusion and longer shadows, and Eco at 75% 3D resolution with those effects reduced or disabled. M mutes sound. Losing focus while moving pauses the game.
+F11 toggles fullscreen, F3 shows FPS and M mutes. F4 swaps native Forward+ with 2× MSAA, glow, ambient occlusion and longer shadows for Eco at 75% 3D resolution with reduced effects. Focus loss while moving pauses play. Lap records and settings last for this session.
 
-## First few laps
+## How the turbines work
 
-Start on Medium. The turn display gives a target speed and an approximate braking cue. Amber NEXT shows the direction, distance and target km/h of a closely following turn. Give yourself a little extra room on the first lap. The pod has some assistance returning to the course heading. Ease out of the brake while turning and add power as the cockpit settles.
+Watch VANE in the lower right. TO shows the requested setting while moving. Tap multiple times to queue steps or change your mind mid-shift. Each step takes 0.5 seconds. The two nozzles widen together. At 50 m/s (180 km/h) or faster the starting rates are as follows.
 
-| Sector | Where to focus |
-| --- | --- |
-| 1 · Spine | Use the main straight to build speed. Lift early for the tight opening right and be ready for the following left. |
-| 2 · Orbit | Hold a steady bank through the long left around the observation tower. Prepare to turn right before leaving the loop. |
-| 3 · Esses | Set up the left, right, left transitions at turns 11–13. A small lift before the last bend can save a large correction on exit. |
-| 4 · Hairpin | Use the 565 m approach to straighten the pod before braking for turn 14. Compare the normal brake with a brief air brake tap. Exit speed carries down the 1.35 km main straight. |
+| Vane | Duct drag in m/s² | Charge per second | Seconds from cool and full to damage |
+| --- | ---: | ---: | ---: |
+| 1 Tightest | 18 | 11% | 11.8 |
+| 2 Tight | 12 | 7.5% | 15.4 |
+| 3 Balanced | 7 | 4.5% | 20 |
+| 4 Open | 3 | 2.2% | 27.8 |
+| 5 Widest | 0 | 0% | 40 |
 
-A light brush makes sparks. Continuous rubbing adds drag. Heavy impacts disrupt the pod and reduce thrust until it recovers. Hull repair starts after three seconds without a hard hit. Reset stops the pod in the middle of the track, repairs it and invalidates an active lap. Cross the gate to start a fresh timed lap. During a lap the pause screen shows the latest recorded time for each sector, so compare complete sets just after the finish. Times and settings are session only.
+Drag also acts under throttle. Lift to feel it most clearly. Collection slows at lower speeds and stops at rest. Vane 5 closes the collection ducts. It still retains heat at full pressure.
 
-Run a flying lap per beam setting. Tight has less stagger and settles fastest. Loose turns in more readily and leaves the cockpit swinging for longer. Switching mid-lap is allowed. The best time combines all modes.
+- A full reservoir delivers four seconds of boost. Use any fraction. Release to stop spending. Normal collection resumes when possible.
+- Venting dumps 34% per second without thrust or extra braking. Vent wins over turbo. Either brake and the pit limiter suppress turbo. Boost can run without throttle. Holding a discharge action at empty prevents charge pulses until you release it.
+- Heat builds only at full pressure. At 75% heat the warning appears. At 100% heat you lose five shared health points per second. Spend or vent to stop heating. Residual heat cools gradually. Widening the vanes only slows the buildup.
+- SHARED HP covers the entire pod. Heavy wall hits reduce thrust temporarily. Damage lowers available power. Repair starts after three seconds without a damaging event. Reset clears pressure, heat and damage, selects Balanced and invalidates the current timed lap. Beam selection stays the same.
 
-Please report your device and trigger behaviour, beam setting, corner number, speed and inputs. Especially useful feedback includes whether the engines obscure the track, whether the cockpit follows naturally through the esses, how early you can hear the air brake and wind, whether a clean exit beats sliding, and any stutters with the resolution and F4 setting.
+## Playtest laps
+
+1. **Brakes and handling.** Squeeze LT at quarter, half, then full travel on the main straight. Watch BRK and THR for independent movement. Ease off LT as you steer into T1. Compare with a tap of B on the next lap. Air braking allows more rotation and slip. Check whether you can modulate the last part of the stop.
+2. **Orbit and the esses.** Try tightening on lift-off, then widen before accelerating. Compare Tight, Medium and Loose beam through T11–13. Look for the left–right–left bank and the follow-through of the cockpit. Check the sightline to the next apex.
+3. **Heat and speed.** Try 1 to collect, 5 to run fast and a short boost on the hairpin exit. Fill again, wait for the warning, then vent. Try venting only a little to see how quickly pressure returns. Listen for twin pulses under load, the change in pitch on lift, servo sweep, air brake and pressure release.
+4. **Track limits.** The two-metre edge band is usable. The centre of the pod beyond the stripe enters runoff with increasing drag. Going a full collision radius beyond it shows WIDE and voids the lap. The outer apron helps steer you back. Rails protect facilities and selected outside corners. Time resumes on the next clean crossing.
+5. **Pit route.** Request before the end of the esses. ARMED confirms it. Tap again to cancel before the entry. The guide automatically slows the pod and takes the amber lane before T14. Keep holding throttle. Steering is guided, speed is limited to 144 km/h and you may still brake or vent. The lane passes the garages and timing line and releases steering after T1. Prepare for the following left. Both the in-lap and out-lap are excluded from records. Reset inside the pits keeps you there. There is no pit service yet.
+
+Please report controller mode, beam and vane settings, corner number, approximate speed and which inputs you were holding. Especially useful feedback includes trigger sensitivity, cable movement, brake sounds, heat workload, exit acceleration, visibility of the pit merge and any stutters with resolution and F4 mode.
 
 ## Development
 
-The handling model uses a guide along the track, independent engine and travel headings, and a damped trailing mass. Forward motion follows the course and there is no reverse. This prototype focuses on driving one pod.
+Use standard Godot 4.5.1 for Windows x86_64. Import project.godot, wait for the scan and press F5. The main scene generates the track, vehicle and stereo audio at runtime. F8 stops the game. For a release use matching export templates, choose Windows Desktop and select a writable destination. Include the Godot licence and third-party notices.
 
-- **setup.gd** holds the beam profiles, roll limits, response times, camera, braking and damage tuning.
-- **circuit.gd** defines the clockwise centreline, tangent arcs and sectors. **flight.gd** handles the fixed 120 Hz movement and timing.
-- **world.gd**, **mesh.gd**, **pod.gd** and the shaders build the city and racing machine. **sound.gd** synthesises and mixes eleven stereo voices.
-- **main.gd** coordinates input and the camera. **hud.gd** draws the race display.
+- **setup.gd** contains the tuning constants. Vane arrays run from index 0 (1 Tightest) through 4 (5 Widest). Speeds in the physics loop are m/s. PIT_KMH is km/h.
+- **flight.gd** runs at 120 Hz. It manages pressure, motion, shared damage, recovery and timing. The damage entry point receives a region for future component damage. The guide constrains forward progress. There is no reverse.
+- **circuit.gd** defines tangent arcs, sectors, grid positions, pit curve and protected edges. **world.gd** constructs track and facilities. **pod.gd** animates the vehicle. **main.gd**, **hud.gd** and **sound.gd** manage input and camera, telemetry and audio respectively.
 
-Run the following in the project folder with Godot on PATH, or replace godot with the editor console executable's full path.
+Run these commands in the project folder with Godot on PATH or substitute the full console executable path.
 
 ```
 godot --headless --script tests/lap.gd
+godot --headless --script tests/systems.gd
 godot --headless --script tests/input.gd
 godot --headless --script tests/audio.gd
 godot --headless --script tests/clearance.gd
 godot --fullscreen --audio-driver Dummy --script tests/benchmark.gd
 ```
 
-The rendering benchmark uses a scripted lap, 80 warm-up frames and four simulation ticks per rendered frame. Append -- --eco for the lower graphics setting. It measures frame delivery during an accelerated simulation. Test actual play separately.
+Append -- --eco to the benchmark for lower graphics. It uses 80 warm-up frames and four simulation ticks per rendered frame. It measures accelerated scripted rendering. Controller events in the input test are simulated. Check physical travel, feel, sound and sustained performance separately.

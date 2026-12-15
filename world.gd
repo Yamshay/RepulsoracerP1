@@ -70,10 +70,17 @@ func create(road):
 	road_mat.set_shader_parameter("grain",ImageTexture.create_from_image(g))
 	for i in range(0,int(road.length),240):
 		_deck(i,minf(road.length,i+240))
+	_ground()
+	_pits()
 	_towers()
 	_facilities()
 	_airways()
 	_landmarks()
+
+func _ground():
+	var floor_mesh = M.new()
+	floor_mesh.box(Vector3(375,-6.08,580),Vector3(4400,12,4400),Color("2d394c"))
+	floor_mesh.build(self,false,.08).material_override.roughness = .94
 
 func _frame(m,s):
 	m.origin = track.pos(s)
@@ -96,33 +103,30 @@ func _deck(begin,end):
 	var lit = M.new()
 	for a in range(begin,ceili(end),4):
 		var b = minf(end,a+4)
-		for pt in [Vector2(-19,a),Vector2(19,a),Vector2(19,b),Vector2(-19,a),Vector2(19,b),Vector2(-19,b)]:
+		for pt in [Vector2(-T.HALF_WIDTH,a),Vector2(T.HALF_WIDTH,a),Vector2(T.HALF_WIDTH,b),Vector2(-T.HALF_WIDTH,a),Vector2(T.HALF_WIDTH,b),Vector2(-T.HALF_WIDTH,b)]:
 			road.set_uv(pt)
 			road.set_normal(Vector3.UP)
 			road.add_vertex(track.pos(pt.y,pt.x))
 		for k in [-1,1]:
-			_strip(m,a,b,19*k,19.42*k,-.12,1.13,ink)
-			_strip(m,a,b,19.42*k,19.3*k,1.13,1.58,slate)
-			_strip(m,a,b,19.3*k,20.6*k,1.58,1.48,shell)
-			_strip(m,a,b,20.6*k,20.8*k,1.48,-3.5,ink)
-			_strip(m,a,b,20.8*k,13*k,-3.5,-6.8,slate)
-			_strip(lit,a,b,19.13*k,19.18*k,.34,.52,cyan if a%24 else Color("2160a1"))
-			if a%12:
-				_strip(lit,a,b,19.26*k,19.29*k,1.51,1.62,track.COLORS[track.sector(a)])
-			if a%24==0:
-				for mesh in [m,lit]: _frame(mesh,a)
-				m.rod(Vector3(21*k,-2,0),Vector3(20*k,2.3,0),.33,slate)
-				lit.box(Vector3(20*k,2.37,0),Vector3(.56,.32,.42),cyan)
-				for mesh in [m,lit]:
-					mesh.origin = Vector3.ZERO
-					mesh.axes = Basis.IDENTITY
-			if a%120==0:
-				m.rod(track.pos(a,k*12,-5),track.pos(a,k*6,-50),2.4,slate)
-		_strip(m,a,b,-13,13,-6.8,-6.8,ink)
+			var edge = T.HALF_WIDTH
+			var outer = edge+T.RUNOFF_WIDTH
+			_strip(m,a,b,(edge-T.CURB_WIDTH)*k,edge*k,.024,.024,Color("395671") if a%16<8 else Color("71839a"))
+			_strip(lit,a,b,(edge-.24)*k,edge*k,.04,.04,track.COLORS[track.sector(a)])
+			_strip(m,a,b,edge*k,outer*k,.001,.001,Color("2d3b54") if a%16 else Color("303f58"))
+			if a%12==0:
+				_strip(m,a,b,(edge+1)*k,(edge+1.6)*k,.03,.03,amber)
+			_strip(lit,a,b,(outer-.38)*k,outer*k,.012,.012,amber if a%16 else ink)
+			if track.barrier(a,k):
+				_strip(m,a,b,outer*k,(outer+.42)*k,0,1.13,ink)
+				_strip(m,a,b,(outer+.42)*k,(outer+.3)*k,1.13,1.58,slate)
+				_strip(m,a,b,(outer+.3)*k,(outer+1.6)*k,1.58,1.48,shell)
+				_strip(m,a,b,(outer+1.6)*k,(outer+1.8)*k,1.48,-.2,ink)
+				_strip(lit,a,b,(outer+.1)*k,(outer+.14)*k,.34,.52,cyan)
+				_strip(lit,a,b,(outer+.25)*k,(outer+.29)*k,1.51,1.62,track.COLORS[track.sector(a)])
 	var deck = MeshInstance3D.new()
 	deck.mesh = road.commit()
 	add_child(deck)
-	m.build(self,false,.45)
+	m.build(self,false,.21).material_override.roughness = .86
 	_light(lit)
 
 func _label(s,x,h,txt,size,color):
@@ -148,7 +152,7 @@ func _facilities():
 			if c.id!=1 and s<prior.end+8: continue
 			_frame(m,s)
 			_frame(lit,s)
-			var x = -c.dir*21.6
+			var x = (-1 if c.id==2 else -c.dir)*37.6
 			m.rod(Vector3(x,1.95,0),Vector3(x*.92,.3,0),.132,slate)
 			m.box(Vector3(x,3.42,0),Vector3(4.7,3,.32),ink)
 			lit.box(Vector3(x,4.96,0),Vector3(4.7,.18,.36),amber)
@@ -156,7 +160,7 @@ func _facilities():
 		for s in range(int(c.start),int(c.end),20):
 			_frame(m,s)
 			_frame(lit,s)
-			var x = -c.dir*21.15
+			var x = -c.dir*37.15
 			m.box(Vector3(x,3.24,0),Vector3(3.92,3.58,.25),ink)
 			for k in [-1,1]:
 				for j in [-1,1]:
@@ -173,8 +177,8 @@ func _facilities():
 			for i in 14:
 				var f = i*PI/28
 				var u = (i+1)*PI/28
-				var a = Vector3(21.6*side*cos(f),15*sin(f),0)
-				var b = Vector3(21.6*side*cos(u),15*sin(u),0)
+				var a = Vector3(40.0*side*cos(f),15*sin(f),0)
+				var b = Vector3(40.0*side*cos(u),15*sin(u),0)
 				m.rod(a,b,1.02,slate)
 				m.rod(a+Vector3.BACK*3,b+Vector3.BACK*3,.39,shell)
 				if i%2==0: m.rod(a,b+Vector3.BACK*3,.24,ink)
@@ -185,26 +189,90 @@ func _facilities():
 		m.box(Vector3(0,11.68,2.65),Vector3(29,3.17,2.3),ink)
 		lit.box(Vector3(0,10.03,3.4),Vector3(28,.12,1),col)
 		_label(s-3.94,0,11.72,"REPULSORACER   P1" if s==0 else "0%d    /    %s"%[sector+1,track.NAMES[sector]],1.78,Color.WHITE)
-	# Terraced team garages with a cantilevered sunshade.
-	for i in range(-9,10):
-		var s = i*24
-		_frame(m,s)
-		_frame(lit,s)
-		for j in 4:
-			var x = -32-j*1.7
-			m.box(Vector3(x,4*j+1,0),Vector3(17,4,23.98),ink)
-			m.box(Vector3(x+8.4,4*j+3,0),Vector3(2.4,.52,24),shell)
-			lit.box(Vector3(x+9.61,4*j+2.81,0),Vector3(.1,.12,23.2),cyan if j>0 else amber)
-			for k in [-9,-3,3,9]:
-				m.rod(Vector3(x+8.62,4*j-1,k),Vector3(x+8.62,4*j+3,k+1.7),.16,slate)
-		m.rod(Vector3(-41,14,0),Vector3(-17,21,0),1.06,shell)
-		m.quad(Vector3(-43,14,-12),Vector3(-17,21,-12),Vector3(-17,21,12),Vector3(-43,14,12),slate)
-		lit.box(Vector3(-17,21.1,0),Vector3(.25,.23,24),cyan)
-		m.rod(Vector3(23,-5,0),Vector3(26,16,0),.52,slate)
-		lit.rod(Vector3(22.55,1,0),Vector3(24.73,16,0),.15,cyan)
+	# Twenty staggered, full-footprint boxes. Centre each around the
+	# entire assembly, whose rear extends farther than the noses.
+	for i in 20:
+		var slot = track.grid_slot(i)
+		_frame(lit,slot.x-1.7)
+		for k in [-1,1]:
+			var w = T.GRID_WIDTH*.5
+			var z = T.GRID_LENGTH*.5
+			lit.box(Vector3(slot.y+k*w,.037,0),Vector3(.15,.02,2*z),shell)
+			for j in [-1,1]:
+				lit.box(Vector3(slot.y+k*(w-1.2),.037,z*j),Vector3(2.4,.02,.24),cyan)
+	_grandstand(m,lit)
 	_frame(lit,0)
 	for i in range(-18,18):
 		lit.box(Vector3(i+.5,.022,i%2),Vector3(.98,.014,.9),Color("8ba8ae"))
+	_solid(m)
+	_light(lit)
+
+func _grandstand(m,lit):
+	for i in range(-12,13):
+		for mesh in [m,lit]: _frame(mesh,i*24)
+		# Raked tiers, three seating colours and a swept canopy.
+		m.box(Vector3(-52,1,0),Vector3(26,2.4,24),ink)
+		for j in 13:
+			var x = -40-j*1.65
+			var y = 2.1+j*.93
+			m.box(Vector3(x,y*.5,0),Vector3(1.66,y,24),slate)
+			for block in 3:
+				m.box(Vector3(x,y+.29,block*7.4-7.4),Vector3(.96,.58,6.5),[Color("296fa5"),Color("bacadc"),Color("e46937")][(i+block+j/4+15)%3])
+		m.rod(Vector3(-64,0,0),Vector3(-59,20,0),.75,slate)
+		m.rod(Vector3(-62,12,0),Vector3(-35,22,0),.46,shell)
+		m.quad(Vector3(-65,18,-12),Vector3(-35,22,-12),Vector3(-35,22,12),Vector3(-65,18,12),slate)
+		lit.box(Vector3(-35,22,0),Vector3(.24,.28,24),cyan)
+		lit.box(Vector3(-38.8,1.9,0),Vector3(.15,.28,22),cyan if i%3 else amber)
+
+func _pits():
+	var m = M.new()
+	var lit = M.new()
+	var w = T.PIT_WIDTH*.5
+	var length = track.pit_length
+	for a in range(0,ceili(length),3):
+		var b = minf(a+3,length)
+		var apron = a>120 and a<length-95
+		m.quad(track.pit_pos(a,-w,.055),track.pit_pos(a,w,.055),track.pit_pos(b,w,.055),track.pit_pos(b,-w,.055),Color("294258") if apron else Color("36485b"))
+		for side in [-1,1]:
+			var u = w*side
+			lit.quad(track.pit_pos(a,u,.075),track.pit_pos(a,u-side*.26,.075),track.pit_pos(b,u-side*.26,.075),track.pit_pos(b,u,.075),amber)
+			if a%24==0:
+				lit.rod(track.pit_pos(a,side*2,.09),track.pit_pos(b,0,.09),.103,cyan)
+			if a>248 and a<length-252 and side<0:
+				m.quad(track.pit_pos(a,u,0),track.pit_pos(b,u,0),track.pit_pos(b,u,1.28),track.pit_pos(a,u,1.28),ink)
+				lit.rod(track.pit_pos(a,u,1.28),track.pit_pos(b,u,1.28),.09,cyan)
+	for d in [0.,track.pit_line,length]:
+		lit.rod(track.pit_pos(d,-w,.075),track.pit_pos(d,w,.075),.11,cyan if d==length else amber)
+	# Pit gate signs stay outside the driving envelope.
+	for s in [track.pit_in,track.pit_out]:
+		for mesh in [m,lit]: _frame(mesh,s)
+		m.box(Vector3(41,4,0),Vector3(14,5,.5),ink)
+		m.box(Vector3(41,.75,0),Vector3(1,2,1),slate)
+		lit.box(Vector3(41,6.5,0),Vector3(14,.2,.55),amber)
+		_label(s-.35,41,4,"PIT   %d"%T.PIT_KMH if s==track.pit_in else "PIT   END",2.1,Color.WHITE)
+	# A continuous service apron, ten twin bays and glazed operations suites.
+	for i in range(-5,5):
+		var s = i*48+24
+		for mesh in [m,lit]: _frame(mesh,s)
+		m.box(Vector3(72,0,0),Vector3(14,.1,48),slate)
+		m.box(Vector3(91,6,0),Vector3(24,12,48),ink)
+		m.box(Vector3(91,16,0),Vector3(32,8,48),Color("224368"))
+		for j in [-1,1]:
+			var z = j*12
+			m.box(Vector3(78.8,5,z),Vector3(.5,9,21),slate)
+			for k in 7:
+				m.box(Vector3(78.43,1+k*1.14,z),Vector3(.3,.05,21),ink)
+			m.box(Vector3(77.6,6,z+11),Vector3(3,12,1.9),shell)
+			lit.box(Vector3(78,9.8,z),Vector3(.51,.3,21),cyan if i%2 else amber)
+			lit.box(Vector3(72,.09,z+10),Vector3(12,.03,.16),shell)
+		for y in [12,19.8]:
+			m.box(Vector3(89,y,0),Vector3(35,1,48),shell)
+			lit.box(Vector3(71.43,y,0),Vector3(.22,.22,47),cyan)
+		for j in range(-22,24,4):
+			m.rod(Vector3(74.7,12,j),Vector3(74.7,20,j+1),.16,slate)
+		m.rod(Vector3(96,20,0),Vector3(65,24,0),.74,shell)
+		m.quad(Vector3(101,20,-24),Vector3(65,24,-24),Vector3(65,24,24),Vector3(101,20,24),slate)
+		lit.box(Vector3(65,24,0),Vector3(.3,.34,48),amber)
 	_solid(m)
 	_light(lit)
 
@@ -212,6 +280,9 @@ func _towers():
 	var towers = M.new()
 	var lamps = M.new()
 	var samples = []
+	for i in range(0,int(track.pit_length),18):
+		var q = track.pit_pos(i)
+		samples.append(Vector2(q.x,q.z))
 	for i in range(0,int(track.length),22): samples.append(track.point(i))
 	# A jittered street grid keeps adjacent buildings apart.
 	for i in range(-23,21):
@@ -222,6 +293,7 @@ func _towers():
 			for q in samples:
 				dst = minf(dst,q.distance_to(p))
 			if p.distance_to(Vector2(331,811))<104: continue
+			if absf(p.x)<350 and absf(p.y)<155: continue
 			if dst>1320 or dst<radius+53: continue
 			var h = rng.randf_range(-124,150)+minf(160,dst*.29)
 			if rng.randf()<.10: h += rng.randf_range(70,280)
@@ -295,7 +367,7 @@ func _landmarks():
 			m.rod(x+Vector3.UP*1.5,x+Vector3.UP*5.8,.29,slate)
 			if j%6==0:
 				m.rod(x,center+a*21-Vector3.UP*65,1.36,slate)
-	for s in [5940,175,2110,3810,4560]:
+	for s in [5780,2110,3810,4560]:
 		for mesh in [m,lit]: _frame(mesh,s)
 		for k in [-1,1]:
 			m.rod(Vector3(k*85,-70,0),Vector3(k*52,33,0),2.3,slate)

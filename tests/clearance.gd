@@ -1,7 +1,8 @@
 extends SceneTree
 # Sample the swept route against scene triangles that straddle the pod.
 # Thin gate stripes and road paint lie below this envelope.
-const SIDE = 17.6
+const T = preload("res://setup.gd")
+const SIDE = T.HALF_WIDTH+T.RUNOFF_WIDTH-.2
 var cells = {}
 var blocked = {}
 func cell(p):
@@ -10,14 +11,17 @@ func _initialize():
 	var road = preload("res://circuit.gd").new()
 	var world = preload("res://world.gd").new()
 	world.create(road)
-	for s in range(0,int(road.length),4):
-		var p = road.pos(s)
+	for s in range(-ceili(road.pit_length),int(road.length),3):
+		var p = road.pit_pos(-s) if s<0 else road.pos(s)
+		var radius = SIDE if s>=0 else (T.PIT_WIDTH*.5-.2)
+		if s<0:
+			radius = maxf(radius,(1.-smoothstep(0.,145.,-s))*(SIDE-T.POD_RADIUS)+T.POD_RADIUS)
 		var key = cell(p)
 		for x in range(-1,2):
 			for z in range(-1,2):
 				var n = key+Vector2i(x,z)
 				if not cells.has(n): cells[n] = []
-				cells[n].append([s,p])
+				cells[n].append([s,p,radius*radius])
 	for ob in world.get_children():
 		if not ob is MeshInstance3D: continue
 		var vs = ob.mesh.get_faces()
@@ -41,8 +45,8 @@ func _initialize():
 					var p = start.lerp(end,float(k)/count)
 					p.y = 0
 					for item in cells.get(cell(p),[]):
-						if p.distance_squared_to(item[1])<SIDE*SIDE:
-							blocked[item[0]] = ob.get_index()
-	print("Obstructed sample points ",blocked.size()," ",str(blocked).left(250))
+						if p.distance_squared_to(item[1])<item[2]:
+							blocked[item[0]] = [ob.get_index(),p]
+	print("Obstructed sample points ",blocked.size()," ",str(blocked).left(1000))
 	world.free()
 	quit(0 if blocked.is_empty() else 1)

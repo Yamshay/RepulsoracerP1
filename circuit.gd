@@ -1,6 +1,12 @@
 extends RefCounted
 # Analytic tangent arcs. Distance along the ribbon is shared by the renderer,
 # motion solver, turn indicators and timing. Vector2.y maps to world Z.
+const T = preload("res://setup.gd")
+var pit = Curve3D.new()
+var pit_in
+var pit_out
+var pit_line
+var pit_length
 var segments = []
 var corners = []
 var length = 0.0
@@ -54,6 +60,7 @@ func _init():
 		if i in [2,10,16]:
 			splits.append(length)
 	_add(cursor.length(),0.0)
+	_build_pit()
 
 func sector(s):
 	if s<0: return 0
@@ -114,3 +121,49 @@ func distance_to_turn(s,c):
 	if t >= c.start and t < c.end:
 		return 0.0
 	return fposmod(c.start-t,length)
+
+# A separate arc-length guide bypasses T14 and T1. End tangents match
+# the two straights so a pit run can hand back to normal steering.
+func _build_pit():
+	pit_in = corners.back().start-505.0
+	pit_out = corners[0].end+126.0
+	pit.bake_interval = .6
+	var start = pos(pit_in)
+	var finish = pos(pit_out)
+	var dir = forward(pit_out)
+	var elbow = start.x-179
+	var lane = 56.0
+	var radius = (start.z-14-lane)*.5
+	var handle = radius*.552285
+	pit.add_point(start,Vector3.ZERO,Vector3.LEFT*65)
+	pit.add_point(Vector3(elbow,0,lane+2*radius),Vector3.RIGHT*65,Vector3.LEFT*handle)
+	pit.add_point(Vector3(elbow-radius,0,lane+radius),Vector3.BACK*handle,Vector3.FORWARD*handle)
+	pit.add_point(Vector3(elbow,0,lane),Vector3.LEFT*handle,Vector3.RIGHT*150)
+	pit.add_point(Vector3(0,0,lane),Vector3.LEFT*150,Vector3.RIGHT*160)
+	# A right-hand arc leaves the garage apron inside the opening bend.
+	var join_point = finish-dir*106+right(pit_out)*14
+	var radius_out = (join_point.z-lane)/(1.0-dir.x)
+	var apex = Vector3(join_point.x-radius_out*dir.z,0,lane)
+	var h = radius_out*4.0/3.0*tan(acos(dir.x)/4.0)
+	pit.add_point(apex,Vector3.LEFT*140,Vector3.RIGHT*h)
+	pit.add_point(join_point,-dir*h,dir*36)
+	pit.add_point(finish,-dir*36)
+	pit_length = pit.get_baked_length()
+	pit_line = pit.get_closest_offset(Vector3(0,0,lane))
+
+func pit_dir(d):
+	return (pit.sample_baked(d+.5)-pit.sample_baked(maxf(0,d-.5))).normalized()
+
+func pit_pos(d,x=0.0,y=0.0):
+	return pit.sample_baked(d)+pit_dir(d).cross(Vector3.UP)*x+Vector3.UP*y
+
+func barrier(s,side):
+	# Open aprons use a recovery field at the outer edge. Physical rails
+	# protect the main facilities and the outside of tight turns.
+	var station = fposmod(s,length)
+	if station<380 or station>length-380: return true
+	var k = segment(station).k
+	return absf(k)>.008 and k*side<0
+
+func grid_slot(i):
+	return Vector2(-18.0-floori(i/2.0)*T.GRID_PITCH-(i%2)*9, -8.0 if i%2==0 else 8.0)

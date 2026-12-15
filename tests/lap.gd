@@ -67,11 +67,17 @@ func _init():
 		check(p.completed==1 and hits==0,"complete controlled lap")
 	var clean_time = p.last
 	p = Flight.new(r)
-	for tick in 14400:
+	var elapsed = 0.
+	var finish = false
+	for tick in 36000:
+		var before_s = p.s
 		p.step(dt,1,0,0,0)
-		if p.completed: break
-	print("Unsteered wall ride ",p.last)
-	check(p.last>clean_time,"wall riding costs time")
+		elapsed += dt
+		if p.s<before_s:
+			finish = true
+			break
+	print("Unsteered runoff lap ",elapsed," best ",p.best)
+	check(finish and elapsed>clean_time and p.completed==0 and p.best==0,"runoff costs time and voids lap")
 	var coast = Flight.new(r)
 	var trail = Flight.new(r)
 	var slide = Flight.new(r)

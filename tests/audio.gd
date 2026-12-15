@@ -27,6 +27,18 @@ func run():
 	p.brake = 0
 	await sample("Air brake")
 	p.air = 0
+	p.boost = true
+	await sample("Turbo")
+	p.boost = false
+	p.vent = true
+	await sample("Vent")
+	p.vent = false
+	p.vane_target = 0
+	await sample("Vanes")
+	p.vane_target = 2
+	p.runoff = true
+	await sample("Runoff")
+	p.runoff = false
 	p.contact = 1
 	await sample("Scrape")
 	p.contact = 0

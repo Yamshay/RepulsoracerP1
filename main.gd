@@ -55,6 +55,13 @@ func _input(e):
 		match e.keycode:
 			KEY_1,KEY_2,KEY_3: p.mode = e.keycode-KEY_1
 			KEY_R: _reset()
+			KEY_E:
+				if not paused: p.select_vane(1)
+			KEY_F: p.toggle_pit()
+			KEY_Q:
+				if not paused: p.select_vane(-1)
+			KEY_END:
+				if paused: _quit()
 			KEY_ESCAPE,KEY_P,KEY_F1: paused = not paused
 			KEY_F3: show_fps = not show_fps
 			KEY_F11:
@@ -66,15 +73,17 @@ func _input(e):
 				get_viewport().msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
 				get_viewport().scaling_3d_scale = 0.75 if low else 1.0
 			KEY_M: audio.mute = not audio.mute
-			KEY_Q:
-				if paused:
-					_quit()
 	elif e is InputEventJoypadButton:
 		pad = e.device
 		match e.button_index:
 			JOY_BUTTON_Y: _reset()
-			JOY_BUTTON_LEFT_SHOULDER: p.mode = (p.mode+2)%3
-			JOY_BUTTON_RIGHT_SHOULDER: p.mode = (p.mode+1)%3
+			JOY_BUTTON_LEFT_SHOULDER:
+				if not paused: p.select_vane(-1)
+			JOY_BUTTON_RIGHT_SHOULDER:
+				if not paused: p.select_vane(1)
+			JOY_BUTTON_DPAD_LEFT: p.mode = maxi(0,p.mode-1)
+			JOY_BUTTON_DPAD_RIGHT: p.mode = mini(2,p.mode+1)
+			JOY_BUTTON_DPAD_UP: p.toggle_pit()
 			JOY_BUTTON_START: paused = not paused
 
 var quitting = false
@@ -109,18 +118,25 @@ func _physics_process(dt):
 	var gas = _trigger(JOY_AXIS_TRIGGER_RIGHT)
 	var brake = _trigger(JOY_AXIS_TRIGGER_LEFT)
 	var air = Input.is_key_pressed(KEY_SPACE)
+	var turbo = Input.is_key_pressed(KEY_SHIFT)
+	var vent = Input.is_key_pressed(KEY_CTRL)
 	if pad>=0:
 		var axis = Input.get_joy_axis(pad,JOY_AXIS_LEFT_X)
 		var u = clampf(inverse_lerp(T.STICK_DEADZONE,1,absf(axis)),0,1)
 		steer = signf(axis)*lerpf(u,u*u,0.38)
 		air = air or Input.is_joy_button_pressed(pad,JOY_BUTTON_B)
+		turbo = turbo or Input.is_joy_button_pressed(pad,JOY_BUTTON_A)
+		vent = vent or Input.is_joy_button_pressed(pad,JOY_BUTTON_X)
 	if _down(KEY_W,KEY_UP): gas = 1
 	if _down(KEY_S,KEY_DOWN): brake = 1
 	if _down(KEY_A,KEY_LEFT): steer = -1
 	if _down(KEY_D,KEY_RIGHT): steer = 1
 	previous = Vector3(p.s,p.x,p.drift)
 	interpolate = true
-	p.step(dt,gas,brake,steer,1.0 if air else 0.0)
+	var was_pit = p.in_pit
+	p.step(dt,gas,brake,steer,1.0 if air else 0.0,turbo,vent)
+	if was_pit!=p.in_pit or p.in_pit:
+		interpolate = false
 	if p.since_hit==0:
 		kick = true
 		if pad>=0:
@@ -150,20 +166,25 @@ func _view(dt):
 		drift = lerpf(previous.z,p.drift,f)
 	pod.position = road.pos(station,offset_x)
 	var dir = road.tangent(station)
+	if p.in_pit:
+		pod.position = road.pit_pos(p.pit_distance,p.x)
+		var v = road.pit_dir(p.pit_distance)
+		dir = Vector2(v.x,v.z)
 	var heading = atan2(dir.x,-dir.y)+drift
 	pod.rotation.y = -heading
 	pod.animate(p,dt)
 	var goal = heading+clampf((p.nose-p.drift)*0.32,-0.11,0.11)
 	cam_heading = goal if snap else lerp_angle(cam_heading,goal,1.0-exp(-dt/T.CAMERA_LAG))
 	snap = false
-	var ratio = p.speed/T.MAX_SPEED
+	var ratio = minf(1.15,p.speed/T.MAX_SPEED)
 	var back = T.CAMERA_BACK+ratio*0.95
 	var offset = Vector3(0,T.CAMERA_HEIGHT+ratio*0.54,back).rotated(Vector3.UP,-cam_heading)
 	cam.position = pod.position+offset
 	# Prevent the camera crossing the rail during a large slide.
 	var behind = station-back
 	var lateral = (cam.position-road.pos(behind)).dot(road.right(behind))
-	cam.position -= road.right(behind)*(lateral-clampf(lateral,-17.5,17.5))
+	if not p.in_pit:
+		cam.position -= road.right(behind)*(lateral-clampf(lateral,-29.0,29.0))
 	cam.position.y += p.shock*T.IMPACT_KICK*sin(elapsed*83)
 	cam.rotation = Vector3(-0.182-ratio*0.018,-cam_heading,-p.bank*T.CAMERA_ROLL/T.MAX_BANK)
 	cam.fov = lerpf(T.FOV_REST,T.FOV_FAST,ratio)

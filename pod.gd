@@ -11,6 +11,9 @@ const blue = Color("0484fb")
 var cockpit = Node3D.new()
 var engines = []
 var lines = []
+var isolators = []
+var irises = []
+var vents = []
 var shadows = []
 var arcs = []
 var jets = []
@@ -50,9 +53,7 @@ func _ready():
 		add_child(eng)
 		engines.append(eng)
 		_engine(eng,side)
-		for j in 2:
-			lines.append(_bar(0.096,ink))
-			lines.append(_bar(0.028,gold))
+		_tow()
 	_shadow(1.8,3.25)
 	_shadow(1.8,3.25)
 	_shadow(1.7,2.72)
@@ -62,6 +63,24 @@ func _ready():
 			arcs.append(_bar(0.121 if j==0 else 0.052,Color("18ceff") if j==0 else Color.WHITE))
 	for j in 10:
 		sparks.append(_bar(0.045,gold if j%2 else light))
+
+# One braided conduit per side. Only the sleeve stretches. The piston
+# and five-turn spring swivel together around the cockpit hardpoint.
+func _tow():
+	var sleeve = M.new()
+	sleeve.loft([[-.5,.109,.109,0],[.5,.109,.109,0]],[steel],20)
+	var line = _finish(sleeve,self)
+	var fabric = ShaderMaterial.new()
+	fabric.shader = preload("res://braid.gdshader")
+	line.material_override = fabric
+	lines.append(line)
+	var m = M.new()
+	m.loft([[-.53,0,0,0],[-.52,.21,.21,0],[-.42,.24,.24,0],[-.37,.23,.23,0],[-.35,.14,.14,0],[.28,.14,.14,0],[.29,.24,.24,0],[.36,.24,.24,0],[.39,.27,.27,0],[.5,.27,.27,0],[.56,0,0,0]],[ink,steel,paint,ink,steel,ink,light,ink,steel,ink],24)
+	for i in 100:
+		var a = Vector3.RIGHT.rotated(Vector3.BACK,i*PI/10)*.188+Vector3.BACK*(-.35+i*.0064)
+		var b = Vector3.RIGHT.rotated(Vector3.BACK,(i+1)*PI/10)*.188+Vector3.BACK*(-.35+(i+1)*.0064)
+		m.rod(a,b,.023,gold)
+	isolators.append(_finish(m,self,.55,.26))
 
 func _shadow(w,h):
 	var ob = MeshInstance3D.new()
@@ -176,6 +195,16 @@ func _engine(eng,k):
 	_lighting(hot,eng,6.0)
 	_glow(eng,Vector3(-k*1.22,0,.28),2.38,Color(.06,.47,1,.97))
 	_glow(eng,Vector3(0,0,2.66),3.4,Color(.02,.44,1,.52))
+	var iris = M.new()
+	for j in 16:
+		var a = Vector3.RIGHT.rotated(Vector3.BACK,j*TAU/16)
+		var b = Vector3.RIGHT.rotated(Vector3.BACK,(j+.92)*TAU/16)
+		iris.quad(a*.68,b*.68,b*.5+Vector3.BACK*.19,a*.5+Vector3.BACK*.19,steel if j%2 else ink)
+	var nozzle = _finish(iris,eng)
+	nozzle.position.z = 2.61
+	irises.append(nozzle)
+	var vapor = _glow(eng,Vector3(k*1.11,.66,1.9),2.5,Color(.6,.92,1,.72))
+	vents.append(vapor)
 	var torch = OmniLight3D.new()
 	torch.light_color = Color("29aaff")
 	torch.position = Vector3(0,-.42,2.94)
@@ -203,16 +232,22 @@ func animate(p,dt):
 	for i in 2:
 		var k = i*2-1
 		var e = engines[i]
-		e.position = Vector3(k*(2.9+0.14*flex*absf(cant)+p.air*0.26)*cos(p.bank),2.04+0.075*sin(t*4+i*2)-k*2.78*sin(p.bank)+.22*absf(p.bank), k*(yaw*2.25+cant*0.36*flex)+0.065*sin(t*3+i))
-		e.rotation = Vector3(-0.09*flap+0.035*p.gas+0.019*sin(t*4+i),-yaw-cant*0.10*flex+k*0.12*p.air,-p.bank*1.06)
+		e.position = Vector3(k*(2.9+0.14*flex*absf(cant)+p.air*0.26)*cos(p.bank),2.04+0.075*sin(t*4+i*2)-k*2.78*sin(p.bank)+1.5*absf(p.bank), k*(yaw*1.15+cant*0.20*flex)+0.065*sin(t*3+i))
+		e.rotation = Vector3(-0.09*flap+0.035*p.gas+0.019*sin(t*4+i),-yaw*T.ENGINE_YAW-cant*0.06*flex+k*0.12*p.air,-p.bank*1.06)
 		ends.append(e.position+e.basis*Vector3(-k*1.19,0,0))
-		for j in 2:
-			var a = e.position+e.basis*Vector3(-k*0.77,0.30-j*0.56,1.52)
-			var b = cockpit.position+cockpit.basis*Vector3(k*0.97,0.17-j*0.35,-0.66)
-			_join(lines[4*i+j*2],a,b)
-			_join(lines[4*i+j*2+1],a+Vector3.UP*0.057,b+Vector3.UP*0.057)
+		var a = e.position+e.basis*Vector3(-k*.76,.22,1.48)
+		var b = cockpit.position+cockpit.basis*Vector3(k*1.04,.26,-.55)
+		var strut = b+(a-b).normalized()*minf(1.0,a.distance_to(b)*.48)
+		_join(isolators[i],strut,b)
+		_join(lines[i],a,strut)
+		var aperture = lerpf(.70,1.08,p.vane/4.0)
+		irises[i].scale = Vector3(aperture,aperture,1.)
+		vents[i].visible = p.vent
+		vents[i].scale = Vector3.ONE*(.86+.13*sin(t*52+i))
 		thrusters[i].light_energy = .68+.97*p.gas*(1-flap)
-		jets[i].scale.z = 0.125+(2.15+0.29*sin(t*55+i))*p.gas*(1-flap)*(0.22 if p.cut>0 else 1.0)
+		jets[i].scale.x = lerpf(.58,1.40,p.vane/4.0)
+		jets[i].scale.y = jets[i].scale.x
+		jets[i].scale.z = 0.38+(1.5 if p.boost else 0.0)+(2.15+0.29*sin(t*55+i))*p.gas*(1-flap)*(0.22 if p.cut>0 else 1.0)
 		brakes[i].visible = flap>0.08 or (p.damage>1 and sin(t*14)>0)
 		vanes[i].rotation.x = -p.air*1.17-p.brake*0.32
 	for i in 3:
