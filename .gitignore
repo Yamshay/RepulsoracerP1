@@ -1,0 +1,8 @@
+.godot/
+*.exe
+*.pck
+*.zip
+*.log
+build/
+.DS_Store
+Thumbs.db
