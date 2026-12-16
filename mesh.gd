@@ -1,5 +1,5 @@
 extends RefCounted
-# Small batched triangle builder. Faces are double-sided and flat shaded.
+# Batched hard hardware faces and smooth tangents on turned shells.
 var verts = PackedVector3Array()
 var normals = PackedVector3Array()
 var colors = PackedColorArray()
@@ -51,7 +51,20 @@ func loft(rows,palette,n=12):
 			var col = palette[j]
 			if col is Array:
 				col = col[i%col.size()]
-			quad(_ring(a,f),_ring(a,g),_ring(b,g),_ring(b,f),col)
+			var af = _ring(a,f)
+			var ag = _ring(a,g)
+			var bg = _ring(b,g)
+			var bf = _ring(b,f)
+			quad(af,ag,bg,bf,col)
+			# Compute the longitudinal derivative separately at each ring
+			# angle. Preserve hard seams at intentional lathe steps.
+			var mid = a if a[1]>.0001 else b
+			var nf = (bf-af).cross(Vector3(-sin(f)*mid[1],cos(f)*mid[2],0)).normalized()
+			var ng = (bg-ag).cross(Vector3(-sin(g)*mid[1],cos(g)*mid[2],0)).normalized()
+			var at = normals.size()-6
+			for normal in [nf,ng,ng,nf,ng,nf]:
+				normals[at] = axes*normal
+				at += 1
 
 func _ring(a,f):
 	return Vector3(cos(f)*a[1],sin(f)*a[2]+a[3],a[0])

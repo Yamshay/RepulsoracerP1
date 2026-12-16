@@ -23,6 +23,8 @@ var vane_target = 2
 var pressure = 0.0
 var heat = 0.0
 var boost = false
+var spool = 0.
+var plume = 0.
 var vent = false
 var runoff = false
 var curb = false
@@ -76,6 +78,8 @@ func reset():
 	pressure = 0.0
 	heat = 0.0
 	boost = false
+	spool = 0.
+	plume = 0.
 	vent = false
 	cut = 0.0
 	gas = 0.0
@@ -127,7 +131,10 @@ func _turbines(dt,turbo_input,vent_input):
 			_damage(T.HEAT_DAMAGE*dt,"thermal")
 	else:
 		heat = maxf(0.0,heat-T.HEAT_COOL*(.35+.65*(1.0-pressure))*dt)
-	return fraction if boost else 0.0
+	# Only active discharge supplies thrust. Residual light and sound fade out.
+	spool = move_toward(spool,1. if boost else 0.,dt/(T.TURBO_RISE if boost else T.TURBO_FADE))
+	plume = smoothstep(0.,1.,spool)
+	return fraction*(.1+.9*plume) if boost else 0.0
 
 func _cross_pit_line():
 	pit_crossed = true
@@ -171,7 +178,7 @@ func step(dt,throttle,pedal,stick,airbrake,turbo_input=false,vent_input=false):
 	# Trail braking vectorises the engines. Air vanes add yaw and delay capture.
 	var turn_gain = 1.0+0.15*(1.0-gas)+brake*(0.60-0.48*brake)+0.57*air
 	var capacity = minf(T.YAW_LIMIT,T.TURN_FORCE/maxf(speed,1.0))*minf(speed/17.0,1.0)
-	capacity *= profile.turn*turn_gain
+	capacity *= profile.turn*turn_gain*vane_value(T.VANE_TURN)
 	# Turn in world space. Neutral input holds the pilot's heading.
 	rotation_rate = steer*capacity
 	nose = wrapf(nose+rotation_rate*dt,-PI,PI)
@@ -263,12 +270,12 @@ func _advance(dt):
 
 func _edges(dt):
 	var extension = road.apron(s) if not in_pit and x>0 else 0.
-	var beyond = absf(x)-T.HALF_WIDTH
+	var beyond = absf(x)-road.half_width(s)
 	curb = not in_pit and extension==0 and beyond > -T.CURB_WIDTH and beyond<=0
 	runoff = not in_pit and extension==0 and beyond>0
 	if runoff:
 		speed *= maxf(0,1.0-T.RUNOFF_DRAG*(.18+minf(1.,beyond/T.POD_RADIUS))*dt)
-	var rail = T.PIT_WIDTH*.5 if in_pit else T.RAIL+T.PIT_WIDTH*extension
+	var rail = T.PIT_WIDTH*.5 if in_pit else road.rail(s)+T.PIT_WIDTH*extension
 	var limit = rail-T.POD_RADIUS
 	if absf(x)>limit:
 		side = signf(x)
@@ -310,5 +317,8 @@ func _pose(dt,profile):
 		held_turn = move_toward(held_turn,0.,dt*3.)
 	var sustain = smoothstep(T.BANK_HOLD,T.BANK_HOLD+T.BANK_BUILD,absf(held_turn))
 	var roll = lerpf(T.MAX_BANK,T.EXTENDED_BANK,sustain)*demand
-	bank = lerpf(bank,roll,1.0-exp(-dt/T.BANK_RESPONSE))
+	var returning = bank*roll<0 or absf(roll)<absf(bank)
+	var response = T.BANK_RETURN if returning else T.BANK_RISE
+	var eased = lerpf(bank,roll,1.0-exp(-dt/response))
+	bank = move_toward(bank,eased,T.BANK_SLEW*dt)
 	body_bank = lerpf(body_bank,bank*0.54,1.0-exp(-dt/T.COCKPIT_DELAY))

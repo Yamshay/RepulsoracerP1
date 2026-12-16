@@ -1,4 +1,5 @@
 shader_type sky;
+uniform int region;
 float hash(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
 	p3 += dot(p3,p3.yzx+33.33);
@@ -20,6 +21,13 @@ void sky(){
 	float cloud = field(p)*.56+field(p*2.24)*.25+field(p*5.)*.13+field(p*11.)*.06;
 	c = mix(c,c*.45+vec3(.66,.24,.16)*pow(l,9.),smoothstep(.43,.7,cloud)*smoothstep(.01,.2,h));
 	c += vec3(1.,.55,.21)*(pow(l,140.)*2.1+smoothstep(.99925,.99939,l)*7.);
+	if(region == 1) {
+		c=mix(vec3(1.6,.74,.3),vec3(.095,.17,.36),1.-exp(-h*3.6));
+		c+=pow(cloud,3.)*vec3(.7,.3,.14)+vec3(1.,.83,.42)*(pow(l,72.)*.7+smoothstep(.9982,.9983,l)*6.);
+	} else if(region == 2) {
+		c=mix(vec3(.68,1.,1.35),vec3(.026,.15,.37),1.-exp(-h*4.2));
+		c+=smoothstep(.38,.67,cloud)*vec3(.48,.58,.66)+pow(l,410.)*1.4;
+	}
 	vec3 moon = normalize(vec3(-.25,.24,1.));
 	float m = distance(d,moon)/.135;
 	if (m<1.) {

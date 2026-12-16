@@ -7,6 +7,10 @@ func bench():
 	root.add_child(g)
 	g.set_physics_process(false)
 	g.set_process(false)
+	var args = OS.get_cmdline_user_args()
+	if "--caldera" in args: g.choose_track(1)
+	if "--boreal" in args: g.choose_track(2)
+	g.start_test()
 	var r = g.road
 	var p = g.p
 	var samples = []
@@ -23,7 +27,7 @@ func bench():
 	print("Render: ",root.size," | ",root.get_texture().get_image().get_size()," | MSAA ",root.msaa_3d," | vsync ",DisplayServer.window_get_vsync_mode())
 	var prev = Time.get_ticks_usec()
 	var start = prev
-	for frame in 2500:
+	for frame in 3500:
 		for i in 4:
 			var c = r.upcoming(p.s)
 			var dist = r.distance_to_turn(p.s,c)

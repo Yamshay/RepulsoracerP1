@@ -19,7 +19,9 @@ func run():
 	await sample("Idle")
 	p.gas = 1
 	p.speed = 162
-	await sample("Thrust")
+	for id in 4:
+		sound.racer = id
+		await sample("Thrust "+str(id))
 	p.gas = 0
 	p.brake = 1
 	await sample("Brake")
@@ -28,8 +30,15 @@ func run():
 	await sample("Air brake")
 	p.air = 0
 	p.boost = true
+	p.spool = .45
+	p.plume = .425
+	await sample("Spool")
+	p.spool = 1.
+	p.plume = 1.
 	await sample("Turbo")
 	p.boost = false
+	p.spool = 0.
+	p.plume = 0.
 	p.vent = true
 	await sample("Vent")
 	p.vent = false

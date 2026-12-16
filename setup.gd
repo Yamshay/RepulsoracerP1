@@ -17,7 +17,15 @@ const EXTENDED_BANK = 0.698132
 const BANK_HOLD = 1.15
 const BANK_BUILD = 2.0
 const MAX_BANK = 0.53
-const BANK_RESPONSE = 0.105
+const BANK_RISE = .185
+const BANK_RETURN = .145
+const BANK_SLEW = 1.9
+const TURBO_RISE = .72
+const TURBO_FADE = .28
+const VANE_TURN = [1.14,1.075,1.0,.955,.91]
+const RACERS = ["Stratus", "Viridian", "Kestrel", "Vesper"]
+const ORBIT_RATES = [1.45,2.35,3.35]
+const ORBIT_DELAY = .8
 const COCKPIT_DELAY = 0.175
 # Vane positions run from 0 (tightest) to 4 (widest).
 const VANE_SECONDS_PER_STEP = 0.25

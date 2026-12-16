@@ -25,6 +25,7 @@ func drive(p,n,gas=0.,brake=0.,air=0.,boost=false,vent=false):
 		p.step(DT,gas,brake,0,air,boost,vent)
 
 func _init():
+	dynamics()
 	var p = make()
 	p.select_vane(-1)
 	drive(p,15)
@@ -116,8 +117,10 @@ func _init():
 		check(p.damage==0,"repair")
 		p.reset()
 		check(p.pressure==0 and p.heat==0 and p.vane==2 and p.vane_target==2,"reset")
-	test_edges()
-	test_pit()
+	for venue in 3:
+		road = preload("res://circuit.gd").new(venue)
+		test_edges()
+		test_pit()
 	print("Systems checks ",checks," failures ",failures)
 	quit(failures)
 
@@ -127,12 +130,12 @@ func test_edges():
 		for k in [-1,1]:
 			p.s = s
 			p.contact = 0
-			p.x = k*20
+			p.x = k*(road.half_width(s)-1.)
 			p.speed = 100
 			p._edges(DT)
-			check(p.contact==0 and p.speed==100 and p.x==k*20,"free curb")
+			check(p.contact==0 and p.speed==100 and p.x==k*(road.half_width(s)-1.),"free curb")
 			var open = road.apron(s)>0 and k>0
-			p.x = k*21.45
+			p.x = k*(road.half_width(s)+.45)
 			p._edges(DT)
 			check(p.contact==0 and p.runoff!=open,"surface boundaries")
 			p.x = k*55
@@ -204,3 +207,35 @@ func test_pit():
 		p.drift = 0.
 		drive(p,1,1)
 		check(p.valid and p.best==65 and p.completed==0,"out lap void")
+
+func dynamics():
+	var previous = 999.
+	for i in 5:
+		var q = make(i)
+		q.speed = 100.
+		q.steer = 1.
+		q.gas = 1.
+		q.step(DT,1.,0.,1.,0.)
+		var normalized = q.rotation_rate*q.speed/T.TURN_FORCE
+		check(normalized<previous and absf(normalized-T.VANE_TURN[i])<.0001,"turn at equal reference speed")
+		previous = normalized
+	var p = make(4)
+	p.pressure = 1.
+	drive(p,4,1,0,0,true)
+	check(p.plume<.02,"tap")
+	drive(p,39,1,0,0,true)
+	check(p.plume>.46 and p.plume<.53,"half turbo")
+	drive(p,45,1,0,0,true)
+	check(p.plume>.999,"peak")
+	drive(p,10)
+	check(not p.boost and p.plume>.4 and p.plume<.95,"fade")
+	drive(p,30)
+	check(p.plume==0,"extinguished")
+	for turn in [1.,-1.,0.]:
+		p.speed = 100.
+		p.steer = turn
+		p.rotation_rate = .83*turn
+		for i in 120:
+			var last = p.bank
+			p._pose(DT,T.PROFILES[1])
+			check(absf(p.bank-last)<=T.BANK_SLEW*DT+.000001,"bank slew")

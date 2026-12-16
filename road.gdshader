@@ -13,14 +13,10 @@ void fragment(){
 	float v=abs(mod(p.y+floor(x/7.+.5)*6.,24.)-12.);
 	float seam=max(line(u-3.5,.022,aa),line(v-12.,.028,ay));
 	float channel=line(u-3.23,.083,aa);
-	float dash=line(v-8.,1.68,ay)*channel;
-	float brushed=texture(grain,p*vec2(2.,.035)).r;
+		float brushed=texture(grain,p*vec2(2.,.035)).r;
 	vec3 ceramic=mix(vec3(.17,.246,.32),vec3(.25,.35,.44),brushed*.63+.23*step(3.5,x));
 	vec3 insert=vec3(.034,.074,.125);
-	ALBEDO=mix(ceramic,insert,max(seam,channel*.78));
-	float edge=line(x-18.3,.11,aa);
-	ALBEDO=mix(ALBEDO,vec3(.66,.84,.88),edge);
-	EMISSION=vec3(.04,.51,.72)*(dash+.48*edge);
+	ALBEDO=mix(ceramic,insert,max(seam*.54,channel*.24));
 	ROUGHNESS=.51+.14*brushed-.14*channel;
 	METALLIC=.36+.22*channel;
 	SPECULAR=.32;

@@ -10,49 +10,94 @@ var pit_length
 var segments = []
 var corners = []
 var length = 0.0
-const GRID = [[1300,195,92],
-	[1030,448,88],
-	[1320,448,126],
-	[1210,780,107],
-	[1058,600,157],
-	[906,634,147],
-	[890,779,135],
-	[1090,853,81],
-	[940,920,152],
-	[738,920,121],
-	[670,979,100],
-	[422,979,180],
-	[280,803,184],
-	[486,665,201],
-	[507,496,196],
-	[769,449,130],
-	[664,299,130],
-	[190,299,78],
-	[190,195,78]]
+const VENUES = ["Meridian", "Caldera Reach", "Boreal Sound"]
+const LAYOUTS = [
+	[[1300,195,92],
+	 [1030,448,88],
+	 [1320,448,126],
+	 [1210,780,107],
+	 [1058,600,157],
+	 [906,634,147],
+	 [890,779,135],
+	 [1090,853,81],
+	 [940,920,152],
+	 [738,920,121],
+	 [670,979,100],
+	 [422,979,180],
+	 [254,812,165],
+	 [511,685,147],
+	 [445,480,128],
+	 [798,457,113],
+	 [664,299,130],
+	 [190,299,78],
+	 [190,195,78]],
+	[[1300,195,92],
+	 [1030,448,88],
+	 [1500,448,218],
+	 [1460,1140,181],
+	 [1210,716,132],
+	 [1080,715,130],
+	 [965,845,131],
+	 [1190,1080,101],
+	 [967,1230,142],
+	 [747,1180,131],
+	 [651,916,121],
+	 [287,1190,151],
+	 [99,1130,131],
+	 [185,739,158],
+	 [636,719,102],
+	 [780,489,148],
+	 [664,299,130],
+	 [190,299,78],
+	 [190,195,78]],
+	[[1300,195,92],
+	 [1030,448,88],
+	 [1375,448,102],
+	 [1190,637,100],
+	 [1445,816,114],
+	 [1425,988,108],
+	 [1100,1010,146],
+	 [996,642,116],
+	 [834,603,102],
+	 [741,839,132],
+	 [518,909,112],
+	 [425,765,117],
+	 [206,819,101],
+	 [232,497,94],
+	 [416,626,110],
+	 [720,520,137],
+	 [664,299,130],
+	 [190,299,78],
+	 [190,195,78]]
+]
+var id = 0
 var cursor = Vector2.ZERO
 var direction = Vector2.RIGHT
 var splits = [0.0]
-const NAMES = ["SPINE","ORBIT","ESSES","HAIRPIN"]
+var NAMES
 const COLORS = [Color("54e8ff"),Color("ffae52"),Color("bffa82"),Color("ceabff")]
 
-func _init():
+func _init(venue=0):
+	id = venue
+	var grid = LAYOUTS[id]
+	NAMES = [["SPINE","ORBIT","ESSES","HAIRPIN"],["LAUNCH","CALDERA","RIDGE","SUNSET"],["BREAKWATER","ICE FIELD","INLETS","STRAIT"]][id]
 	# Survey coordinates follow the approved clockwise map, at 1.5 m/unit.
 	# The third column sets the tangent arc radius in metres.
 	var v = []
-	for a in GRID:
+	for a in grid:
 		v.append((Vector2(a[0],a[1])-Vector2(800,195))*1.5)
 	for i in v.size():
 		var incoming = (v[i]-v[i-1]).normalized()
 		var outgoing = (v[(i+1)%v.size()]-v[i]).normalized()
 		var angle = incoming.angle_to(outgoing)
-		var radius = float(GRID[i][2])
+		var radius = float(grid[i][2])
 		var entry = v[i]-incoming*radius*tan(absf(angle)*0.5)
 		direction = incoming
 		var span = (entry-cursor).dot(direction)
 		assert(span > -0.002)
 		if span>0.001:
 			_add(span,0.0)
-		if i not in [5,6,8,16,18]:
+		if i not in ([5,6,8,16,18] if id==0 else [18]):
 			corners.append({"start":length,"dir":signf(angle),"radius":radius,"id":corners.size()+1})
 		_add(absf(angle)*radius,signf(angle)/radius)
 		corners.back().end = length
@@ -99,7 +144,41 @@ func point(s,offset=0.0):
 
 func pos(s,x=0.0,h=0.0):
 	var p = point(s,x)
-	return Vector3(p.x,h,p.y)
+	return Vector3(p.x,h+height(s)+camber(s)*x,p.y)
+
+# Shared service district is level. Smooth hills taper to level before
+# the fork. Use the same profiles for deck, offset hover frame and camera.
+func height(s):
+	var t = clampf((s-1048.)/(splits[3]-1048.),0.,1.)
+	if t<=0 or t>=1: return 0.
+	var u = t*TAU
+	var fade = smoothstep(0.,.115,t)*smoothstep(0.,.115,1.-t)
+	return fade*([12.,25.,14.][id]*sin(u*1.42)+[4.,6.,7.][id]*sin(u*2.9-1.))
+
+func grade(s,x=0.):
+	var k = segment(s).k
+	return (height(s+1)-height(s-1)+x*(camber(s+1)-camber(s-1)))*.5/(1.-x*k)
+
+func _ramp(s,a,b,ease):
+	return smoothstep(a-ease,a+ease,s)*(1.-smoothstep(b-ease,b+ease,s))
+
+func camber(s):
+	# A positive slope lifts the outside of a left turn.
+	if s<1060. or s>splits[3]: return 0.
+	if id==0:
+		return .158*_ramp(s,1785.,2335.,106.)-.068*_ramp(s,3530.,3830.,85.)+.058*_ramp(s,3930.,4110.,80.)-.056*_ramp(s,4170.,4375.,80.)
+	if id==1:
+		return -.185*_ramp(s,1810.,2300.,144.)+.115*_ramp(s,2410.,2940.,160.)-.09*_ramp(s,5180.,5350.,120.)
+	return -.10*_ramp(s,1830.,2650.,125.)+.11*_ramp(s,3100.,3400.,96.)-.084*_ramp(s,4480.,4660.,100.)
+
+func half_width(s):
+	if id==0:
+		return T.HALF_WIDTH-3.5*_ramp(s,3890.,4790.,92.)-1.5*_ramp(s,2830.,3080.,74.)
+	if id==1: return T.HALF_WIDTH+2.*_ramp(s,1200.,2200.,128.)
+	return T.HALF_WIDTH-3.*_ramp(s,3630.,5300.,125.)
+
+func rail(s):
+	return half_width(s)+T.RUNOFF_WIDTH
 
 func right(s):
 	var d = tangent(s)
@@ -167,10 +246,17 @@ func apron(s):
 	return 0.0
 
 func route_point(d,lane):
-	return pit.sample_baked(clampf(d,0,pit_length)) if lane else pos(d)
+	if lane: return pit.sample_baked(clampf(d,0,pit_length))
+	var p = point(d)
+	return Vector3(p.x,0,p.y)
 
 func route_forward(d,lane):
 	return pit_dir(clampf(d,0,pit_length)) if lane else forward(d)
 
 func grid_slot(i):
 	return Vector2(-18.0-floori(i/2.0)*T.GRID_PITCH-(i%2)*9, -8.0 if i%2==0 else 8.0)
+
+func frame(s,x=0.):
+	var f = forward(s)+Vector3.UP*grade(s,x)
+	var right_axis = right(s)+Vector3.UP*camber(s)
+	return Basis.looking_at(f.normalized(),right_axis.cross(f).normalized())

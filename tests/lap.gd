@@ -10,10 +10,15 @@ func check(ok,what):
 		failed += 1
 
 func _init():
-	var r = Road.new()
+	for venue in 3: run(venue)
+	print("Failures ",failed)
+	quit(failed)
+
+func run(venue):
+	var r = Road.new(venue)
 	print("Track ",r.length," m, closure ",r.cursor)
 	print("Sector starts ",r.splits)
-	check(r.length>6000 and r.length<6500 and r.splits.size()==4,"layout")
+	check(r.length>6000 and r.length<[6650,9000,7800][venue] and r.splits.size()==4,"layout")
 	check(r.corners.back().start-r.splits[3]>500,"hairpin approach")
 	check(r.cursor.distance_to(r.point(0))<0.01,"track closes")
 	var p = Flight.new(r)
@@ -61,7 +66,7 @@ func _init():
 			if p.completed:
 				break
 		print("Esses roll ",rolls," angles ",rad_to_deg(bank_min)," / ",rad_to_deg(bank_max))
-		check(rolls==[-1.,1.,-1.],"bank reversals")
+		if venue==0: check(rolls==[-1.,1.,-1.],"bank reversals")
 		check(absf(p.sector_times.reduce(func(a,b):return a+b)-p.last)<.01,"timing")
 		print(mode,"  lap ",p.last,"  peak ",peak*3.6,"  contacts ",brushes,"  hard ",hits," lateral ",width)
 		check(p.completed==1 and hits==0,"complete controlled lap")
@@ -83,7 +88,7 @@ func _init():
 	p.rotation_rate = .83
 	for i in 120: p._pose(dt,T.PROFILES[1])
 	check(p.bank<=T.MAX_BANK+.001,"ordinary bank")
-	for i in 300: p._pose(dt,T.PROFILES[1])
+	for i in 390: p._pose(dt,T.PROFILES[1])
 	check(absf(p.bank-T.EXTENDED_BANK)<.001,"extended bank")
 	var coast = Flight.new(r)
 	var trail = Flight.new(r)
@@ -107,5 +112,3 @@ func _init():
 	for i in 1500:
 		p.step(dt,0,0,0,0)
 	check(p.damage==0 and p.cut==0,"repair")
-	print("Failures ",failed)
-	quit(failed)

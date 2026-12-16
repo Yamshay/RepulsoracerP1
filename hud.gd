@@ -12,6 +12,8 @@ var road
 var bold = SystemFont.new()
 var regular = SystemFont.new()
 var pit_route = PackedVector2Array()
+var origin = Vector2.ZERO
+var zoom = 1.
 var route = PackedVector2Array()
 
 func init(g):
@@ -22,6 +24,12 @@ func init(g):
 	for f in [regular,bold]:
 		f.font_names = ["Bahnschrift","Arial"]
 	bold.font_weight = 750
+	route.clear()
+	pit_route.clear()
+	var bounds = Rect2(Vector2.ZERO,Vector2.ZERO)
+	for i in 241: bounds = bounds.expand(road.point(i*road.length/240.))
+	origin = bounds.get_center()
+	zoom = minf(182./bounds.size.x,154./bounds.size.y)
 	for i in 151:
 		pit_route.append(_pit_map(road.pit_length*i/150.0))
 	for i in 241:
@@ -29,10 +37,10 @@ func init(g):
 
 func _pit_map(d):
 	var q = road.pit_pos(d)
-	return (Vector2(q.x,q.z)-Vector2(-70,585))*.109
+	return (Vector2(q.x,q.z)-origin)*zoom
 
 func _map(s):
-	return (road.point(s)-Vector2(-70,585))*0.109
+	return (road.point(s)-origin)*zoom
 
 func _text(x,y,txt,pt=20,col=white,align=0,heavy=true):
 	var f = bold if heavy else regular
@@ -58,7 +66,7 @@ func _draw():
 	var x = 36
 	_panel(x,32,285,112)
 	_rect(x,32,5,112,fire)
-	_text(x+20,59,"MERIDIAN",18,white)
+	_text(x+20,59,road.VENUES[road.id].to_upper(),17,white)
 	_text(x+262,59,"LAP  %02d"%(p.completed+1),18,ice,2)
 	_text(x+18,106,_time(p.lap_time),46)
 	_text(x+21,132,"BEST   "+_time(p.best),17,gray)
@@ -71,7 +79,7 @@ func _draw():
 	for j in 3:
 		_rect(x+90+j*14,48,9,14,ice if j<=p.mode else Color("395360"))
 	_text(x+18,96,"RACER",17,gray)
-	_text(x+251,97,"VIRIDIAN" if game.pod.heavy else "STRATUS",19,white,2)
+	_text(x+251,97,T.RACERS[game.racer].to_upper(),19,white,2)
 	if game.show_fps:
 		_panel(x+61,130,210,36)
 		_text(x+254,155,("%d FPS    "%Engine.get_frames_per_second())+("75%   ECO" if game.low else "100%   2x"),17,gray,2)
@@ -166,15 +174,15 @@ func _pause(x,y):
 	_panel(x-370,y-307,740,614)
 	_rect(x-370,y-307,740,5,fire)
 	_text(x-330,y-242,"REPULSORACER P1",37)
-	_text(x+330,y-243,"TEST  04",19,ice,2)
-	var rows = [["Combined thrust","RT","W  /  Up"],["Brake","LT","S  /  Down"],["Steer","Left stick","A D  /  Left Right"],["Air brake","B","Space"],["Reset and repair","Y","R"],["Tighter / wider","LB / RB","Q / E"],["Turbo / vent (hold)","A / X","Shift / Ctrl"],["Beam tension","D-pad L / R","1    2    3"],["Racer   /   "+("Viridian" if game.pod.heavy else "Stratus"),"D-pad up","Tab"],["Resume","Start","Esc / P"]]
+	_text(x+330,y-243,"TEST  05",19,ice,2)
+	var rows = [["Combined thrust","RT","W  /  Up"],["Brake","LT","S  /  Down"],["Steer","Left stick","A D  /  Left Right"],["Air brake","B","Space"],["Reset and repair","Y","R"],["Tighter / wider","LB / RB","Q / E"],["Turbo / vent (hold)","A / X","Shift / Ctrl"],["Beam tension","D-pad L / R","1    2    3"],["Racer   /   "+T.RACERS[game.racer],"D-pad up","Tab"],["Orbit / center","Right stick / R3","I J K L / C"],["Resume","Start","Esc / P"],["Main menu","View / Back","Home"]]
 	for i in rows.size():
 		var r = rows[i]
-		var a = y-195+i*30
+		var a = y-201+i*26
 		_text(x-330,a,r[0],19,amber if i==8 else white)
 		_text(x+91,a,r[1],19,ice,2)
 		_text(x+330,a,r[2],19,gray,2)
-	_rect(x-330,y+100,660,1,gray)
+	_rect(x-330,y+109,660,1,gray)
 	_text(x-330,y+141,"F11   Fullscreen       F3   FPS       F4   "+("Eco" if game.low else "Native")+"       M   "+("Muted" if game.audio.mute else "Sound on"),19)
 	_text(x-330,y+184,"Beam   "+T.PROFILES[p.mode].name+"      •      Last valid lap   "+_time(p.last),19,ice)
 	_text(x-330,y+228,Input.get_joy_name(game.pad).left(44) if game.pad>=0 else "Keyboard    /    No controller detected",18,gray)
@@ -193,9 +201,8 @@ func _telemetry(x,y):
 	var hot = fire if warn else brass
 	var hp = 1.-p.damage*.01
 	var trace = mint if hp>.65 else (brass if hp>.32 else fire)
-	var heavy = game.pod.heavy
 	_panel(0,0,298,236,Color("081520ef"))
-	_text(18,25,"TWIN   /   02" if heavy else "TWIN   /   01",15,brass)
+	_text(18,25,"TWIN   /   0%d"%(game.racer+1),15,brass)
 	_text(279,25,"SHARED HP   %d%%"%floori(100*hp),16,trace,2)
 	_rect(16,35,266,1,Color("695035"))
 	var middle = Vector2(149,121)
@@ -210,8 +217,8 @@ func _telemetry(x,y):
 			var a = angle+k*(-.65+j*.059)
 			var axis = Vector2.from_angle(a)
 			draw_line(center+axis*89,center+axis*103,col if j<roundi(23*value) else Color("324049"),4,true)
-		var cx = 149+k*51
-		var width = 23 if heavy else 17
+		var cx = 149+k*56
+		var width = [17,21,15,19][game.racer]
 		var pts = []
 		for pt in [Vector2(-.7,0),Vector2(.7,0),Vector2(1,7),Vector2(1,54),Vector2(.76,63),Vector2(.76,92),Vector2(.94,96),Vector2(.94,112),Vector2(.67,121),Vector2(-.67,121),Vector2(-.94,112),Vector2(-.94,96),Vector2(-.76,92),Vector2(-.76,63),Vector2(-1,54),Vector2(-1,7),Vector2(-.7,0)]:
 			pts.append(Vector2(cx+pt.x*width,58+pt.y))
@@ -223,15 +230,23 @@ func _telemetry(x,y):
 			draw_line(Vector2(cx-span,58+j),Vector2(cx+span,58+j),trace,1.1)
 		for j in [-1,1]:
 			draw_rect(Rect2(cx+width*j*.56-2,75,4,23),trace,false,1.)
-			if heavy: _outline([Vector2(cx+j*22,80),Vector2(cx+j*30,92),Vector2(cx+j*30,103),Vector2(cx+j*22,99)],trace,1.)
+			if game.racer==2: _outline([Vector2(cx+j*14,95),Vector2(cx+j*27,128),Vector2(cx+j*14,125)],trace,1.)
+			if game.racer==3: draw_rect(Rect2(cx+j*23-3,75,6,48),trace,false,1.3)
+			if game.racer==1: _outline([Vector2(cx+j*22,80),Vector2(cx+j*30,92),Vector2(cx+j*30,103),Vector2(cx+j*22,99)],trace,1.)
 		_rect(cx-3,74,6,26,Color(trace,.55))
 		_text(43 if port else 255,200,"BOOST" if port else "HEAT",14,col,1)
 		_text(43 if port else 255,222,"%d%%"%floori(value*100),17,col,1)
-		draw_line(Vector2(cx-k*width,113),Vector2(149+k*20,113),brass,2)
+		draw_line(Vector2(cx-k*width,113),Vector2(149+k*29,113),brass,2)
 	var moving = absf(p.vane-p.vane_target)>.00001
 	var number = (floori(p.vane+.00001) if p.vane_target>p.vane else ceili(p.vane-.00001)) if moving else p.vane_target
-	_text(149,91,"VANE",13,brass,1)
-	_text(149,125,str(number+1),34,white,1)
-	_text(149,149,"TO "+str(p.vane_target+1) if moving else "",14,amber,1)
-	_text(149,212,("VENT" if warn else T.VANE_NAMES[number]),16,hot if warn else white,1)
+	draw_arc(Vector2(149,113),30.,-.8*PI,.8*PI,42,Color(brass,.59),1.7,true)
+	_text(149,72,"VANE",15,brass,1)
+	_text(149,129,str(number+1),48,white,1)
+	for i in 5:
+		var d = absf(p.vane-i)
+		var rect = Rect2(117+i*13,151,10,9)
+		draw_rect(rect,Color("475463").lerp(ice,clampf(1.-d,0.,1.)))
+		if moving and i==p.vane_target: draw_rect(rect.grow(1),amber,false,2)
+	_text(149,182,"TO "+str(p.vane_target+1) if moving else "",16,amber,1)
+	_text(149,213,("VENT" if warn else T.VANE_NAMES[number]),18,hot if warn else white,1)
 	draw_set_transform(Vector2.ZERO)

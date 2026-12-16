@@ -42,6 +42,41 @@ func run():
 	root.add_child(g)
 	g.set_physics_process(false)
 	g.set_process(false)
+	check(g.menu.visible and not g.hud.visible,"main menu")
+	button(JOY_BUTTON_DPAD_DOWN,true)
+	button(JOY_BUTTON_DPAD_DOWN,false)
+	check(g.menu.row==4,"disabled modes skipped")
+	button(JOY_BUTTON_A,true)
+	button(JOY_BUTTON_A,false)
+	check(g.menu.page==2,"settings page")
+	g.menu.row = 3
+	button(JOY_BUTTON_DPAD_RIGHT,true)
+	button(JOY_BUTTON_DPAD_RIGHT,false)
+	check(g.orbit_rate==2,"controller orbit rate")
+	button(JOY_BUTTON_B,true)
+	button(JOY_BUTTON_B,false)
+	key(KEY_UP,true)
+	key(KEY_UP,false)
+	key(KEY_ENTER,true)
+	key(KEY_ENTER,false)
+	check(g.menu.page==1,"testing setup")
+	key(KEY_ENTER,true)
+	key(KEY_ENTER,false)
+	check(not g.menu.visible and g.hud.visible,"gameplay")
+	motion(JOY_AXIS_RIGHT_X,1.)
+	motion(JOY_AXIS_RIGHT_Y,-.61)
+	var offset = g.pod.position
+	var traveled = 0.
+	for i in 200:
+		var previous = g.orbit.x
+		g._view(1./60.)
+		traveled += absf(angle_difference(previous,g.orbit.x))
+		check(g.cam.position.y>1. and g.pod.position==offset,"camera independent")
+	check(traveled>TAU and g.orbit.y>.85,"orbit and pitch")
+	motion(JOY_AXIS_RIGHT_X,0.)
+	motion(JOY_AXIS_RIGHT_Y,0.)
+	for i in 170: g._view(1./60.)
+	check(g.orbit.length()<.01,"camera return")
 	key(KEY_W,true)
 	key(KEY_D,true)
 	tick(36)
@@ -120,17 +155,22 @@ func run():
 	button(JOY_BUTTON_Y,false)
 	check(g.p.speed==0 and g.p.x==0,"Y")
 	# Sample the visible pod envelope at rest and during hard reversals.
-	for variant in 2:
-		if variant==1:
+	for variant in 4:
+		if variant>0:
 			button(JOY_BUTTON_DPAD_UP,true)
 			button(JOY_BUTTON_DPAD_UP,false)
-		check(g.pod.heavy==(variant==1),"pause model")
+		check(g.racer==variant,"pause model")
 		geometry()
 	key(KEY_TAB,true)
 	key(KEY_TAB,false)
 	check(not g.pod.heavy,"keyboard model")
 	g.paused = false
 	test_fork()
+	button(JOY_BUTTON_START,true)
+	button(JOY_BUTTON_START,false)
+	button(JOY_BUTTON_BACK,true)
+	button(JOY_BUTTON_BACK,false)
+	check(g.menu.visible and not g.paused and g.p.speed==0,"return home")
 	print("Input failures ",errors)
 	g.queue_free()
 	await create_timer(.25).timeout
@@ -153,6 +193,16 @@ func geometry():
 		g.p.vane = 2+v*2
 		model.animate(g.p,.18)
 		for i in 2:
+			if j==8:
+				g.p.steer = 1.
+				model.animate(g.p,.016)
+				check(absf(model.petals[1].rotation.x)>1. and absf(model.petals[0].rotation.x)<.05,"right differential")
+				g.p.steer = -1.
+				model.animate(g.p,.016)
+				check(absf(model.petals[0].rotation.x)>1. and absf(model.petals[1].rotation.x)<.05,"left differential")
+				g.p.steer = 0.
+				model.animate(g.p,.016)
+				check(model.petals[1].rotation.x==model.petals[0].rotation.x,"symmetrical air brake")
 			var cable = model.lines[i]
 			var eng = model.engines[i]
 			var coil = model.isolators[i]
