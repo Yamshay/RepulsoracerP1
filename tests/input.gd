@@ -81,10 +81,7 @@ func run():
 	check(g.p.mode==0,"beam left")
 	button(JOY_BUTTON_DPAD_UP,true)
 	button(JOY_BUTTON_DPAD_UP,false)
-	check(g.p.pit_requested,"pit request")
-	key(KEY_F,true)
-	key(KEY_F,false)
-	check(not g.p.pit_requested,"pit cancel")
+	check(not g.pod.heavy and not g.p.in_pit,"no active pit binding")
 	g.p.pressure = .6
 	button(JOY_BUTTON_A,true)
 	tick(4)
@@ -123,6 +120,23 @@ func run():
 	button(JOY_BUTTON_Y,false)
 	check(g.p.speed==0 and g.p.x==0,"Y")
 	# Sample the visible pod envelope at rest and during hard reversals.
+	for variant in 2:
+		if variant==1:
+			button(JOY_BUTTON_DPAD_UP,true)
+			button(JOY_BUTTON_DPAD_UP,false)
+		check(g.pod.heavy==(variant==1),"pause model")
+		geometry()
+	key(KEY_TAB,true)
+	key(KEY_TAB,false)
+	check(not g.pod.heavy,"keyboard model")
+	g.paused = false
+	test_fork()
+	print("Input failures ",errors)
+	g.queue_free()
+	await create_timer(.25).timeout
+	quit(errors)
+
+func geometry():
 	var model = g.pod
 	g.p.speed = 100
 	var mesh_points = []
@@ -132,7 +146,7 @@ func run():
 	var floor_y = 10.
 	for j in range(-8,9):
 		var v = j/8.
-		g.p.bank = T.MAX_BANK*v
+		g.p.bank = T.EXTENDED_BANK*v
 		g.p.air = absf(v)
 		g.p.body_bank = g.p.bank*.54
 		g.p.swing = v*1.65
@@ -153,7 +167,42 @@ func run():
 					check(false,"engine outside box")
 	print("Lowest sampled engine point ",floor_y)
 	check(floor_y>.05,"bank clearance")
-	print("Input failures ",errors)
-	g.queue_free()
-	await create_timer(0.25).timeout
-	quit(errors)
+
+func test_fork():
+	# Send real Godot motion events to the input layer. Set up at the
+	# approach, then use the same stick and triggers available to a pilot.
+	var p = g.p
+	p.s = g.road.pit_in-148
+	p.reset()
+	p.mode = 1
+	p.speed = 62.
+	p.x = 13.
+	var hits = 0
+	var split = false
+	var entered = false
+	for i in 6400:
+		var u = 0.
+		var pedal = 0.
+		var throttle = 1.
+		if not entered:
+			var target = lerpf(13.,g.road.PIT_OFFSET,smoothstep(g.road.pit_in-128,g.road.pit_in-32.,p.s+24))
+			u = (target-p.x)*.049-p.drift*2.7-(p.nose-p.drift)*2.1
+			throttle = .57
+			pedal = .61 if p.speed>61 else 0.
+		elif p.in_pit:
+			var d = p.pit_distance
+			var rate = -g.road.pit_dir(d+7).signed_angle_to(g.road.pit_dir(d+11),Vector3.UP)*10.
+			u = (rate-p.drift*2.55-p.x*.075-(p.nose-p.drift-rate*.15)*1.6)/T.YAW_LIMIT
+		else:
+			break
+		var raw = (sqrt(.62*.62+1.52*minf(1,absf(u)))-.62)/.76
+		motion(JOY_AXIS_LEFT_X,signf(u)*lerpf(T.STICK_DEADZONE,1.,raw))
+		motion(JOY_AXIS_TRIGGER_RIGHT,throttle)
+		motion(JOY_AXIS_TRIGGER_LEFT,pedal)
+		tick(1)
+		if p.contact>0: hits += 1
+		if p.in_pit: entered = true
+		if p.pit_crossed: split = true
+		if not entered and p.s>g.road.pit_in: break
+	print("Synthetic controller pit transit ",entered," line ",split," contacts ",hits," exit ",p.s)
+	check(entered and split and not p.in_pit and hits==0 and absf(p.s-g.road.pit_out)<1,"drive through using axes")

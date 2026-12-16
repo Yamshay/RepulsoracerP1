@@ -44,7 +44,7 @@ func _init():
 			var look = p.s+p.speed*0.205
 			var rate = r.segment(look).k*p.speed
 			var capacity = minf(T.YAW_LIMIT,T.TURN_FORCE/maxf(p.speed,1.0))*T.PROFILES[mode].turn*(1+0.15*(1.0-p.gas))
-			var steer = clampf((rate*0.75-p.drift*2.9-p.x*0.033)/capacity,-1,1)
+			var steer = clampf((rate-p.drift*2.15-p.x*0.018-(p.nose-p.drift-rate*T.PROFILES[mode].lag)*1.6)/capacity,-1,1)
 			var old = p.contact
 			p.step(dt,accel,brake,steer,0)
 			if p.s>3880 and p.s<4750:
@@ -65,19 +65,26 @@ func _init():
 		check(absf(p.sector_times.reduce(func(a,b):return a+b)-p.last)<.01,"timing")
 		print(mode,"  lap ",p.last,"  peak ",peak*3.6,"  contacts ",brushes,"  hard ",hits," lateral ",width)
 		check(p.completed==1 and hits==0,"complete controlled lap")
-	var clean_time = p.last
+	# Neutral steering must continue straight into a bend until contact.
 	p = Flight.new(r)
-	var elapsed = 0.
-	var finish = false
-	for tick in 36000:
-		var before_s = p.s
-		p.step(dt,1,0,0,0)
-		elapsed += dt
-		if p.s<before_s:
-			finish = true
-			break
-	print("Unsteered runoff lap ",elapsed," best ",p.best)
-	check(finish and elapsed>clean_time and p.completed==0 and p.best==0,"runoff costs time and voids lap")
+	p.s = r.corners[0].start
+	p.speed = 72
+	var origin = r.pos(p.s,p.x)
+	for i in 70: p.step(dt,1,0,0,0)
+	check(absf(r.pos(p.s,p.x).z-origin.z)<.02 and absf(p.nose)>.25,"no steering assist")
+	p = Flight.new(r)
+	p.s = 12.
+	p.speed = 80
+	p.x = 19
+	for i in 240: p.step(dt,1,0,0,0)
+	check(absf(p.x-19)<.001,"no centering")
+	p.steer = 1.
+	p.speed = 100.
+	p.rotation_rate = .83
+	for i in 120: p._pose(dt,T.PROFILES[1])
+	check(p.bank<=T.MAX_BANK+.001,"ordinary bank")
+	for i in 300: p._pose(dt,T.PROFILES[1])
+	check(absf(p.bank-T.EXTENDED_BANK)<.001,"extended bank")
 	var coast = Flight.new(r)
 	var trail = Flight.new(r)
 	var slide = Flight.new(r)

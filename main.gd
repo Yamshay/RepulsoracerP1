@@ -57,7 +57,7 @@ func _input(e):
 			KEY_R: _reset()
 			KEY_E:
 				if not paused: p.select_vane(1)
-			KEY_F: p.toggle_pit()
+			KEY_TAB: _swap()
 			KEY_Q:
 				if not paused: p.select_vane(-1)
 			KEY_END:
@@ -83,8 +83,19 @@ func _input(e):
 				if not paused: p.select_vane(1)
 			JOY_BUTTON_DPAD_LEFT: p.mode = maxi(0,p.mode-1)
 			JOY_BUTTON_DPAD_RIGHT: p.mode = mini(2,p.mode+1)
-			JOY_BUTTON_DPAD_UP: p.toggle_pit()
+			JOY_BUTTON_DPAD_UP: _swap()
 			JOY_BUTTON_START: paused = not paused
+
+func _swap():
+	if not paused: return
+	var next = preload("res://pod.gd").new()
+	next.heavy = not pod.heavy
+	next.transform = pod.transform
+	remove_child(pod)
+	pod.queue_free()
+	pod = next
+	add_child(pod)
+	pod.animate(p,0.)
 
 var quitting = false
 func _quit():
@@ -133,9 +144,10 @@ func _physics_process(dt):
 	if _down(KEY_D,KEY_RIGHT): steer = 1
 	previous = Vector3(p.s,p.x,p.drift)
 	interpolate = true
+	if p.in_pit: previous.x = p.pit_distance
 	var was_pit = p.in_pit
 	p.step(dt,gas,brake,steer,1.0 if air else 0.0,turbo,vent)
-	if was_pit!=p.in_pit or p.in_pit:
+	if was_pit!=p.in_pit:
 		interpolate = false
 	if p.since_hit==0:
 		kick = true
@@ -153,38 +165,34 @@ func _view(dt):
 	elapsed += dt
 	world.advance(dt)
 	# Interpolate the guide point across 120 Hz ticks, including the timing seam.
-	var station = p.s
+	var station = p.pit_distance if p.in_pit else p.s
 	var offset_x = p.x
 	var drift = p.drift
 	if interpolate:
 		var f = Engine.get_physics_interpolation_fraction()
-		var step_s = p.s-previous.x
+		var step_s = (p.pit_distance if p.in_pit else p.s)-previous.x
+		if step_s > road.length*.5: step_s -= road.length
 		if step_s < -road.length*0.5:
 			step_s += road.length
 		station = previous.x+step_s*f
 		offset_x = lerpf(previous.y,p.x,f)
-		drift = lerpf(previous.z,p.drift,f)
+		drift = lerp_angle(previous.z,p.drift,f)
 	pod.position = road.pos(station,offset_x)
 	var dir = road.tangent(station)
 	if p.in_pit:
-		pod.position = road.pit_pos(p.pit_distance,p.x)
-		var v = road.pit_dir(p.pit_distance)
+		pod.position = road.pit_pos(station,offset_x)
+		var v = road.pit_dir(station)
 		dir = Vector2(v.x,v.z)
 	var heading = atan2(dir.x,-dir.y)+drift
 	pod.rotation.y = -heading
 	pod.animate(p,dt)
-	var goal = heading+clampf((p.nose-p.drift)*0.32,-0.11,0.11)
+	var goal = heading+clampf(angle_difference(p.drift,p.nose)*0.32,-0.11,0.11)
 	cam_heading = goal if snap else lerp_angle(cam_heading,goal,1.0-exp(-dt/T.CAMERA_LAG))
 	snap = false
 	var ratio = minf(1.15,p.speed/T.MAX_SPEED)
 	var back = T.CAMERA_BACK+ratio*0.95
 	var offset = Vector3(0,T.CAMERA_HEIGHT+ratio*0.54,back).rotated(Vector3.UP,-cam_heading)
 	cam.position = pod.position+offset
-	# Prevent the camera crossing the rail during a large slide.
-	var behind = station-back
-	var lateral = (cam.position-road.pos(behind)).dot(road.right(behind))
-	if not p.in_pit:
-		cam.position -= road.right(behind)*(lateral-clampf(lateral,-29.0,29.0))
 	cam.position.y += p.shock*T.IMPACT_KICK*sin(elapsed*83)
 	cam.rotation = Vector3(-0.182-ratio*0.018,-cam_heading,-p.bank*T.CAMERA_ROLL/T.MAX_BANK)
 	cam.fov = lerpf(T.FOV_REST,T.FOV_FAST,ratio)

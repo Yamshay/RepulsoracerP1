@@ -32,7 +32,7 @@ func bench():
 			var gas = 1.0 if brake==0 and (dist>32 or p.speed<desired) else 0.0
 			var rate = r.segment(p.s+p.speed*0.205).k*p.speed
 			var cap = minf(T.YAW_LIMIT,T.TURN_FORCE/maxf(p.speed,1.0))*(1+0.15*(1.0-p.gas))
-			var steer = clampf((rate*0.75-p.drift*2.9-p.x*0.033)/cap,-1,1)
+			var steer = clampf((rate-p.drift*2.15-p.x*.018-(p.nose-p.drift-rate*T.PROFILES[p.mode].lag)*1.6)/cap,-1,1)
 			g.previous = Vector3(p.s,p.x,p.drift)
 			g.interpolate = true
 			p.step(1.0/120,gas,brake,steer,0)

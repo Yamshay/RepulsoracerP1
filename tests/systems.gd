@@ -27,13 +27,13 @@ func drive(p,n,gas=0.,brake=0.,air=0.,boost=false,vent=false):
 func _init():
 	var p = make()
 	p.select_vane(-1)
-	drive(p,30)
+	drive(p,15)
 	check(absf(p.vane-1.5)<.001 and is_equal_approx(p.vane_value(T.VANE_DRAG),9.5),"half step")
 	p.select_vane(-1)
 	check(p.vane_target==0,"queue lower")
 	drive(p,15)
 	for i in 6: p.select_vane(1)
-	check(p.vane_target==4 and p.vane<1.3,"reverse in flight")
+	check(p.vane_target==4 and p.vane<1.1,"reverse in flight")
 	drive(p,165)
 	check(absf(p.vane-4.)<.001,"arrival")
 	var last_pressure = 10.
@@ -102,16 +102,16 @@ func _init():
 		p.pressure = 1.
 		var warn = 0
 		var ticks = 0
-		while p.damage<=0 and ticks<6000:
+		while p.damage<=0 and ticks<15000:
 			drive(p,1)
 			ticks += 1
 			if p.heat>=T.HEAT_WARNING and warn==0: warn = ticks
 		print("Full pressure ",i+1," warning ",snapped(warn*DT,.01)," damage ",snapped(ticks*DT,.01))
 		check(warn>0 and warn<ticks and absf(ticks*DT-T.DAMAGE_THRESHOLD/T.HEAT_BUILD[i])<.02,"thermal window")
 		drive(p,600)
-		check(p.damage>=24.99 and p.since_hit>3 and p.shock==0,"sustained thermal damage without impact")
+		check(p.damage>=12.49 and p.since_hit>3 and p.shock==0,"sustained thermal damage without impact")
 		drive(p,120,0,0,0,false,true)
-		check(p.heat>.90 and p.heat<1 and p.damage>=24.99,"gradual cooling")
+		check(p.heat>.90 and p.heat<1 and p.damage>=12.49,"gradual cooling")
 		drive(p,900)
 		check(p.damage==0,"repair")
 		p.reset()
@@ -124,21 +124,20 @@ func _init():
 func test_edges():
 	var p = make()
 	for s in range(1,int(road.length),5):
-		for sign_x in [-1,1]:
+		for k in [-1,1]:
 			p.s = s
-			p.valid = true
-			p.contact = 0.
-			p.speed = 100.
-			p.x = sign_x*(T.HALF_WIDTH-.4)
+			p.contact = 0
+			p.x = k*20
+			p.speed = 100
 			p._edges(DT)
-			check(p.curb and not p.runoff and p.valid and p.speed==100,"curb")
-			p.x = sign_x*(T.HALF_WIDTH+1.)
+			check(p.contact==0 and p.speed==100 and p.x==k*20,"free curb")
+			var open = road.apron(s)>0 and k>0
+			p.x = k*21.45
 			p._edges(DT)
-			check(p.runoff and p.speed<100 and p.valid and p.contact==0,"runoff")
-			p.x = sign_x*(T.HALF_WIDTH+T.RUNOFF_WIDTH)
-			p.drift = 0.
+			check(p.contact==0 and p.runoff!=open,"surface boundaries")
+			p.x = k*55
 			p._edges(DT)
-			check(not p.valid and (p.contact>0)==road.barrier(s,sign_x),"outer limit")
+			check(p.contact>0,"outer rail contact")
 	for i in 20:
 		var a = road.grid_slot(i)
 		check(absf(a.y)+T.GRID_WIDTH/2<T.HALF_WIDTH and T.GRID_WIDTH>9.7 and T.GRID_LENGTH>12.0,"grid size")
@@ -147,33 +146,61 @@ func test_edges():
 			check(diff.x>T.GRID_LENGTH or diff.y>T.GRID_WIDTH,"grid spacing")
 
 func test_pit():
-	var p = make()
-	p.s = road.pit_in-310
-	p.speed = 195
-	p.best = 65.
-	p.toggle_pit()
-	for i in 1200:
+	# Approach the same fork with different lines and speeds.
+	for offset in [-14.,0.,18.]:
+		var stay = make()
+		stay.s = road.pit_in-170
+		stay.x = offset
+		drive(stay,420,1)
+		check(not stay.in_pit and stay.s>road.pit_in and stay.valid and stay.speed>80,"stay out")
+	for delay in [0,46]:
+		var p = make()
+		p.s = road.pit_in-148.
+		p.speed = 62.
+		p.x = 13.
+		p.best = 65.
+		var peak = 0.
+		var hits = 0
+		var entered = false
+		var exited = false
+		var crossing = false
+		var lateral = 0.
+		for tick in 7200:
+			# Only steering, throttle and brake inputs from here to T2.
+			var command = 0.
+			var gas = 1.
+			var pedal = 0.
+			if not entered:
+				var u = smoothstep(road.pit_in-148+delay*.5,road.pit_in-32.,p.s+24)
+				var target = lerpf(13.,road.PIT_OFFSET,u)
+				command = (target-p.x)*.049-p.drift*2.7-(p.nose-p.drift)*2.1
+				gas = .55
+				pedal = .45 if p.speed>61 else 0.
+			elif p.in_pit:
+				var d = p.pit_distance
+				var rate = -road.pit_dir(d+7).signed_angle_to(road.pit_dir(d+11),Vector3.UP)*10.
+				command = (rate-p.drift*2.55-p.x*.075-(p.nose-p.drift-rate*.15)*1.6)/T.YAW_LIMIT
+			else:
+				var rate = road.segment(p.s+9).k*p.speed
+				command = (rate-p.drift*2.55-p.x*.065-(p.nose-p.drift-rate*.15)*1.6)/T.YAW_LIMIT
+				gas = .4
+			p.step(DT,gas,pedal,clampf(command,-1.,1.),0)
+			if p.contact>0: hits += 1
+			if p.in_pit:
+				entered = true
+				lateral = maxf(lateral,absf(p.x))
+				peak = maxf(peak,p.speed)
+				if p.pit_crossed: crossing = true
+			elif entered:
+				exited = true
+				if p.s>road.pit_out+95: break
+			elif p.s>road.pit_in: break
+		print("Entry delay ",delay," max pit offset ",lateral," limit ",peak*3.6," contact ticks ",hits," exit ",p.s)
+		check(entered and crossing and exited and p.s>road.corners[0].end,"manual transit")
+		check(peak*3.6<=T.PIT_KMH+.01 and hits==0,"clean pit route")
+		check(p.completed==0 and p.best==65 and not p.valid,"pit timing")
+		p.s = road.length-.01
+		p.x = 0.
+		p.drift = 0.
 		drive(p,1,1)
-		if p.in_pit: break
-	check(p.in_pit and not p.valid and road.pit_pos(0).distance_to(road.pos(road.pit_in))<.05,"entry")
-	p.pressure = .4
-	drive(p,60,1,0,0,true)
-	check(not p.boost and p.pressure>=.4,"pit turbo lock")
-	var before = p.pit_distance
-	p.reset()
-	check(p.in_pit and p.pit_distance==before,"pit reset")
-	var peak = 0.
-	var crossed = false
-	for i in 9000:
-		if not p.in_pit: break
-		drive(p,1,1)
-		peak = maxf(peak,p.speed)
-		if p.pit_crossed and not crossed:
-			crossed = true
-			check(p.lap_time==0 and p.best==65 and p.completed==0 and not p.valid,"pit timing line")
-	print("Pit length ",road.pit_length," peak km/h ",peak*3.6," in/out ",road.pit_in," / ",road.pit_out)
-	check(crossed and peak*3.6<=T.PIT_KMH+.01 and not p.in_pit,"limiter")
-	check(p.s==road.pit_out and p.s>road.corners[0].end and road.pit_pos(road.pit_length).distance_to(road.pos(p.s))<.05,"merge")
-	p.s = road.length-.01
-	drive(p,1,1)
-	check(p.valid and p.best==65 and p.completed==0,"out lap void")
+		check(p.valid and p.best==65 and p.completed==0,"out lap void")

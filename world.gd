@@ -79,7 +79,7 @@ func create(road):
 
 func _ground():
 	var floor_mesh = M.new()
-	floor_mesh.box(Vector3(375,-6.08,580),Vector3(4400,12,4400),Color("2d394c"))
+	floor_mesh.box(Vector3(375,-58,580),Vector3(4400,12,4400),Color("2d394c"))
 	floor_mesh.build(self,false,.08).material_override.roughness = .94
 
 func _frame(m,s):
@@ -95,38 +95,68 @@ func _solid(m):
 func _strip(m,a,b,l,r,h,y,col):
 	m.quad(track.pos(a,l,h),track.pos(a,r,y),track.pos(b,r,y),track.pos(b,l,h),col)
 
-func _deck(begin,end):
+func _deck(begin,end,lane=false):
 	var road = SurfaceTool.new()
 	road.begin(Mesh.PRIMITIVE_TRIANGLES)
 	road.set_material(road_mat)
 	var m = M.new()
 	var lit = M.new()
-	for a in range(begin,ceili(end),4):
-		var b = minf(end,a+4)
-		for pt in [Vector2(-T.HALF_WIDTH,a),Vector2(T.HALF_WIDTH,a),Vector2(T.HALF_WIDTH,b),Vector2(-T.HALF_WIDTH,a),Vector2(T.HALF_WIDTH,b),Vector2(-T.HALF_WIDTH,b)]:
-			road.set_uv(pt)
-			road.set_normal(Vector3.UP)
-			road.add_vertex(track.pos(pt.y,pt.x))
-		for k in [-1,1]:
-			var edge = T.HALF_WIDTH
-			var outer = edge+T.RUNOFF_WIDTH
-			_strip(m,a,b,(edge-T.CURB_WIDTH)*k,edge*k,.024,.024,Color("395671") if a%16<8 else Color("71839a"))
-			_strip(lit,a,b,(edge-.24)*k,edge*k,.04,.04,track.COLORS[track.sector(a)])
-			_strip(m,a,b,edge*k,outer*k,.001,.001,Color("2d3b54") if a%16 else Color("303f58"))
-			if a%12==0:
-				_strip(m,a,b,(edge+1)*k,(edge+1.6)*k,.03,.03,amber)
-			_strip(lit,a,b,(outer-.38)*k,outer*k,.012,.012,amber if a%16 else ink)
-			if track.barrier(a,k):
-				_strip(m,a,b,outer*k,(outer+.42)*k,0,1.13,ink)
-				_strip(m,a,b,(outer+.42)*k,(outer+.3)*k,1.13,1.58,slate)
-				_strip(m,a,b,(outer+.3)*k,(outer+1.6)*k,1.58,1.48,shell)
-				_strip(m,a,b,(outer+1.6)*k,(outer+1.8)*k,1.48,-.2,ink)
-				_strip(lit,a,b,(outer+.1)*k,(outer+.14)*k,.34,.52,cyan)
-				_strip(lit,a,b,(outer+.25)*k,(outer+.29)*k,1.51,1.62,track.COLORS[track.sector(a)])
+	var stops = [begin,end]
+	if not lane:
+		for d in [track.pit_in,track.pit_out]:
+			if d>begin and d<end: stops.append(d)
+	stops.sort()
+	for j in stops.size()-1:
+		var start = stops[j]
+		var finish = stops[j+1]
+		var count = ceili((finish-start)/3.)
+		var allow = not lane and (finish<=track.pit_in and start>=track.pit_out)
+		for i in count:
+			var a = lerpf(start,finish,float(i)/count)
+			var b = lerpf(start,finish,float(i+1)/count)
+			var w = T.PIT_WIDTH*.5 if lane else T.RAIL
+			var da = T.PIT_WIDTH*track.apron(a) if allow else 0.
+			var db = T.PIT_WIDTH*track.apron(b) if allow else 0.
+			var pa = track.route_point(a,lane)
+			var pb = track.route_point(b,lane)
+			var va = track.route_forward(a,lane).cross(Vector3.UP)
+			var vb = track.route_forward(b,lane).cross(Vector3.UP)
+			for pt in [Vector2(-w,0),Vector2(w+da,0),Vector2(w+db,1),Vector2(-w,0),Vector2(w+db,1),Vector2(-w,1)]:
+				road.set_uv(Vector2(pt.x,a if pt.y==0 else b))
+				road.set_normal(Vector3.UP)
+				road.add_vertex(pa+va*pt.x if pt.y==0 else pb+vb*pt.x)
+			for k in [-1,1]:
+				var u = va*k
+				var v = vb*k
+				var ra = pa+u*(w+(da if k>0 else 0.))
+				var rb = pb+v*(w+(db if k>0 else 0.))
+				var up = Vector3.UP
+				var color = amber if lane or (k>0 and da+db>0.) else cyan
+				m.quad(ra-up*2,rb-up*2,rb+up*.82,ra+up*.82,ink)
+				m.quad(ra+up*.82,rb+up*.82,rb+v*.7+up*1.12,ra+u*.7+up*1.12,shell)
+				m.quad(ra+u*.7+up*1.12,rb+v*.7+up*1.12,rb+v*.85-up*3,ra+u*.85-up*3,slate)
+				m.quad(ra+u*.85-up*3,rb+v*.85-up*3,pb-up*5,pa-up*5,ink)
+				lit.quad(ra-u*.04+up*.55,rb-v*.04+up*.55,rb-v*.04+up*.69,ra-u*.04+up*.69,color)
+				if i%5==0:
+					lit.quad(ra+up*.85,rb+up*.85,rb+v*.7+up*1.15,ra+u*.7+up*1.15,Color.WHITE)
+				var curb = w-.7 if lane else T.HALF_WIDTH
+				var p = pa+u*curb+up*.028
+				var q = pb+v*curb+up*.028
+				if k>0 and da+db>0.:
+					if i%3==0: lit.quad(p,q,q-v*.21,p-u*.21,amber)
+				else:
+					lit.quad(p,q,q-v*.24,p-u*.24,color)
+					if not lane:
+						m.quad(p-u*.28,q-v*.28,q-v*1.48+up*.06,p-u*1.48+up*.06,shell if i%4<2 else slate)
+						m.quad(p,q,rb+up*.02,ra+up*.02,Color("132639"))
+						if i%3==0:
+							lit.quad(p+u*.5,q+v*2.4,q+v*2.94,p+u*1.04,track.COLORS[track.sector(a)])
+			if i%22==0:
+				m.rod(pa-Vector3.UP*3,pa-Vector3.UP*65,3.5,slate)
 	var deck = MeshInstance3D.new()
 	deck.mesh = road.commit()
 	add_child(deck)
-	m.build(self,false,.21).material_override.roughness = .86
+	m.build(self,false,.25).material_override.roughness = .77
 	_light(lit)
 
 func _label(s,x,h,txt,size,color):
@@ -152,7 +182,7 @@ func _facilities():
 			if c.id!=1 and s<prior.end+8: continue
 			_frame(m,s)
 			_frame(lit,s)
-			var x = (-1 if c.id==2 else -c.dir)*37.6
+			var x = (-1 if c.id==2 else -c.dir)*32.0
 			m.rod(Vector3(x,1.95,0),Vector3(x*.92,.3,0),.132,slate)
 			m.box(Vector3(x,3.42,0),Vector3(4.7,3,.32),ink)
 			lit.box(Vector3(x,4.96,0),Vector3(4.7,.18,.36),amber)
@@ -160,14 +190,15 @@ func _facilities():
 		for s in range(int(c.start),int(c.end),20):
 			_frame(m,s)
 			_frame(lit,s)
-			var x = -c.dir*37.15
+			var x = -c.dir*31.15
+			if c.id==2: x += track.apron(s)*T.PIT_WIDTH+4.
 			m.box(Vector3(x,3.24,0),Vector3(3.92,3.58,.25),ink)
 			for k in [-1,1]:
 				for j in [-1,1]:
 					lit.rod(Vector3(x+k*.85-c.dir*.68,3.2+j*1.26,.25),Vector3(x+k*.85+c.dir*.58,3.2,.25),.21,amber)
 	# Split gates with luminous inner frames. Other arches mark the fast runs.
 	gates = track.splits.duplicate()
-	gates.append_array([325.0,2700.0,3750.0,4990.0,5850.0,6240.0])
+	gates.append_array([325.0,2700.0,3750.0,5850.0,6240.0])
 	for s in gates:
 		_frame(m,s)
 		_frame(lit,s)
@@ -211,13 +242,18 @@ func _grandstand(m,lit):
 	for i in range(-12,13):
 		for mesh in [m,lit]: _frame(mesh,i*24)
 		# Raked tiers, three seating colours and a swept canopy.
-		m.box(Vector3(-52,1,0),Vector3(26,2.4,24),ink)
+		m.box(Vector3(-48,-24,0),Vector3(42,50,24),ink)
 		for j in 13:
 			var x = -40-j*1.65
 			var y = 2.1+j*.93
 			m.box(Vector3(x,y*.5,0),Vector3(1.66,y,24),slate)
 			for block in 3:
 				m.box(Vector3(x,y+.29,block*7.4-7.4),Vector3(.96,.58,6.5),[Color("296fa5"),Color("bacadc"),Color("e46937")][(i+block+j/4+15)%3])
+		for row in 9:
+			for n in 22:
+				var loc = Vector3(-40-row*2.1,3.35+row*1.19,n*1.05-11.)
+				m.box(loc,Vector3(.56,.87,.57),[slate,shell,ink,Color("a54d38"),Color("24546e")][rng.randi()%5])
+				m.box(loc+Vector3.UP*.56,Vector3(.32,.34,.32),ink)
 		m.rod(Vector3(-64,0,0),Vector3(-59,20,0),.75,slate)
 		m.rod(Vector3(-62,12,0),Vector3(-35,22,0),.46,shell)
 		m.quad(Vector3(-65,18,-12),Vector3(-35,22,-12),Vector3(-35,22,12),Vector3(-65,18,12),slate)
@@ -227,35 +263,37 @@ func _grandstand(m,lit):
 func _pits():
 	var m = M.new()
 	var lit = M.new()
-	var w = T.PIT_WIDTH*.5
 	var length = track.pit_length
-	for a in range(0,ceili(length),3):
-		var b = minf(a+3,length)
-		var apron = a>120 and a<length-95
-		m.quad(track.pit_pos(a,-w,.055),track.pit_pos(a,w,.055),track.pit_pos(b,w,.055),track.pit_pos(b,-w,.055),Color("294258") if apron else Color("36485b"))
-		for side in [-1,1]:
-			var u = w*side
-			lit.quad(track.pit_pos(a,u,.075),track.pit_pos(a,u-side*.26,.075),track.pit_pos(b,u-side*.26,.075),track.pit_pos(b,u,.075),amber)
-			if a%24==0:
-				lit.rod(track.pit_pos(a,side*2,.09),track.pit_pos(b,0,.09),.103,cyan)
-			if a>248 and a<length-252 and side<0:
-				m.quad(track.pit_pos(a,u,0),track.pit_pos(b,u,0),track.pit_pos(b,u,1.28),track.pit_pos(a,u,1.28),ink)
-				lit.rod(track.pit_pos(a,u,1.28),track.pit_pos(b,u,1.28),.09,cyan)
+	_deck(0.,length,true)
+	var w = T.PIT_WIDTH*.5
+	# Gold arrows form a continuous lead-in from the edge of the racing deck.
+	for i in range(-7,ceili(length/18.)):
+		var d = i*18.
+		for k in [-1,1]:
+			if d<0:
+				var s = track.pit_in+d
+				var x = 15.+track.apron(s)*23.
+				lit.rod(track.pos(s,x+k*1.9,.07),track.pos(s+4,15.+track.apron(s+4)*23.,.07),.12,amber)
+			elif d+4<length:
+				lit.rod(track.pit_pos(d,k*1.6,.07),track.pit_pos(d+4,0,.07),.11,amber)
 	for d in [0.,track.pit_line,length]:
 		lit.rod(track.pit_pos(d,-w,.075),track.pit_pos(d,w,.075),.11,cyan if d==length else amber)
-	# Pit gate signs stay outside the driving envelope.
 	for s in [track.pit_in,track.pit_out]:
 		for mesh in [m,lit]: _frame(mesh,s)
-		m.box(Vector3(41,4,0),Vector3(14,5,.5),ink)
-		m.box(Vector3(41,.75,0),Vector3(1,2,1),slate)
-		lit.box(Vector3(41,6.5,0),Vector3(14,.2,.55),amber)
-		_label(s-.35,41,4,"PIT   %d"%T.PIT_KMH if s==track.pit_in else "PIT   END",2.1,Color.WHITE)
+		# The splitter is flush with the inside face of both rails.
+		m.box(Vector3(T.RAIL,1.04,0),Vector3(.68,2.08,.45),ink)
+		for j in 3:
+			lit.box(Vector3(T.RAIL,.42+j*.62,.26),Vector3(.74,.32,.13),amber)
+		m.box(Vector3(51,4.8,0),Vector3(1.1,10,1),slate)
+		m.box(Vector3(38,9.45,0),Vector3(27,3.9,1),ink)
+		lit.box(Vector3(38,7.5,0),Vector3(27,.25,1.1),amber)
+		_label(s-.56,38,9.55,"PIT IN    /    %d"%T.PIT_KMH if s==track.pit_in else "EXIT    /    MERGE",2.3,Color.WHITE)
 	# A continuous service apron, ten twin bays and glazed operations suites.
 	for i in range(-5,5):
 		var s = i*48+24
 		for mesh in [m,lit]: _frame(mesh,s)
-		m.box(Vector3(72,0,0),Vector3(14,.1,48),slate)
-		m.box(Vector3(91,6,0),Vector3(24,12,48),ink)
+		m.box(Vector3(73.5,-1,0),Vector3(12,2,48),slate)
+		m.box(Vector3(91,-21,0),Vector3(24,66,48),ink)
 		m.box(Vector3(91,16,0),Vector3(32,8,48),Color("224368"))
 		for j in [-1,1]:
 			var z = j*12
@@ -295,7 +333,7 @@ func _towers():
 			if p.distance_to(Vector2(331,811))<104: continue
 			if absf(p.x)<350 and absf(p.y)<155: continue
 			if dst>1320 or dst<radius+53: continue
-			var h = rng.randf_range(-124,150)+minf(160,dst*.29)
+			var h = rng.randf_range(-34,150)+minf(160,dst*.29)
 			if rng.randf()<.10: h += rng.randf_range(70,280)
 			if absf(p.y)<150 and p.x>-460 and p.x<740: h *= .28
 			var col = Color("23334f").lerp(Color("8191a9"),rng.randf_range(.05,.72))

@@ -70,8 +70,8 @@ func _draw():
 	_text(x+251,62,T.PROFILES[p.mode].name,22,ice,2)
 	for j in 3:
 		_rect(x+90+j*14,48,9,14,ice if j<=p.mode else Color("395360"))
-	_text(x+18,96,"PITS",17,gray)
-	_text(x+251,97,"LIMITER" if p.in_pit else ("ARMED" if p.pit_requested else "UP  /  F"),18,amber if p.in_pit or p.pit_requested else white,2)
+	_text(x+18,96,"RACER",17,gray)
+	_text(x+251,97,"VIRIDIAN" if game.pod.heavy else "STRATUS",19,white,2)
 	if game.show_fps:
 		_panel(x+61,130,210,36)
 		_text(x+254,155,("%d FPS    "%Engine.get_frames_per_second())+("75%   ECO" if game.low else "100%   2x"),17,gray,2)
@@ -87,12 +87,12 @@ func _draw():
 	if not p.in_pit and entry<400:
 		_panel(w-307,177,271,67)
 		_text(w-289,204,"PIT ENTRY    /    %d M"%ceili(entry),19,amber)
-		_text(w-289,230,"AUTO BRAKE   •   %d KM/H"%T.PIT_KMH if p.pit_requested else "D-PAD UP   /   F     REQUEST",16,white)
+		_text(w-289,230,"KEEP RIGHT   /   %d KM/H"%T.PIT_KMH,16,white)
 	if p.in_pit:
 		_panel(mid-183,32,366,77)
 		_rect(mid-183,32,5,77,amber)
 		_text(mid,63,"PIT LIMIT   %d   /   %03d KM/H"%[T.PIT_KMH,roundi(p.speed*3.6)],22,amber,1)
-		_text(mid,91,"GUIDED    •    EXIT IN %d M"%ceili(road.pit_length-p.pit_distance),17,white,1)
+		_text(mid,91,"MANUAL    •    EXIT IN %d M"%ceili(road.pit_length-p.pit_distance),17,white,1)
 	elif dist==0:
 		var after = road.corners[c.id%road.corners.size()]
 		var gap = road.distance_to_turn(p.s,after)
@@ -115,7 +115,7 @@ func _draw():
 	draw_polyline(route,Color("0a1724d9"),11,true)
 	for i in route.size()-1:
 		draw_line(route[i],route[i+1],road.COLORS[road.sector(i*road.length/240)],4,true)
-	draw_polyline(pit_route,amber if p.in_pit or p.pit_requested else gray,2,true)
+	draw_polyline(pit_route,amber if p.in_pit else gray,2,true)
 	var start = _map(0)
 	_rect(start.x-2,start.y-8,4,16,fire)
 	var loc = _pit_map(p.pit_distance) if p.in_pit else _map(p.s)
@@ -135,16 +135,18 @@ func _draw():
 		var level = p.gas if j==0 else maxf(p.air,p.brake)
 		_rect(x+58+136*j,y+120,84,7,Color("344857"))
 		_rect(x+58+136*j,y+120,84*level,7,ice if j==0 else fire)
-	_telemetry(w-334,h-369)
+	_telemetry(w-334,h-431)
 	var msg = ""
 	if p.cut>0: msg = "IMPACT   /   THRUST LIMITED"
 	elif p.heat>=T.HEAT_WARNING and p.pressure>=1: msg = "OVERHEAT   /   VENT NOW" if p.heat>=T.DAMAGE_THRESHOLD else "HEAT   /   BOOST OR VENT"
 	elif p.vent: msg = "VENTING PRESSURE"
 	elif p.boost: msg = "TURBO"
-	elif p.in_pit: msg = "AUTO STEER   /   HOLD THROTTLE"
+	elif p.wrong_way: msg = "WRONG WAY"
+	elif p.in_pit and road.pit_length-p.pit_distance<95: msg = "MERGE LEFT   /   T02"
+	elif p.in_pit and p.pit_distance<95: msg = "PIT BEND   /   RIGHT"
 	elif p.runoff: msg = "RUNOFF"
 	elif p.contact>0: msg = "WALL CONTACT"
-	elif p.curb: msg = "EDGE"
+	
 	elif p.air>0.1: msg = "AIR BRAKE"
 	elif p.report_time>0:
 		msg = p.report+("   "+_time(p.last) if p.report in ["SESSION BEST","LAP COMPLETE"] else "")
@@ -164,12 +166,12 @@ func _pause(x,y):
 	_panel(x-370,y-307,740,614)
 	_rect(x-370,y-307,740,5,fire)
 	_text(x-330,y-242,"REPULSORACER P1",37)
-	_text(x+330,y-243,"TEST  03",19,ice,2)
-	var rows = [["Combined thrust","RT","W  /  Up"],["Brake","LT","S  /  Down"],["Steer","Left stick","A D  /  Left Right"],["Air brake","B","Space"],["Reset and repair","Y","R"],["Tighter / wider","LB / RB","Q / E"],["Turbo / vent (hold)","A / X","Shift / Ctrl"],["Beam tension","D-pad L / R","1    2    3"],["Request / cancel pits","D-pad up","F"],["Resume","Start","Esc / P"]]
+	_text(x+330,y-243,"TEST  04",19,ice,2)
+	var rows = [["Combined thrust","RT","W  /  Up"],["Brake","LT","S  /  Down"],["Steer","Left stick","A D  /  Left Right"],["Air brake","B","Space"],["Reset and repair","Y","R"],["Tighter / wider","LB / RB","Q / E"],["Turbo / vent (hold)","A / X","Shift / Ctrl"],["Beam tension","D-pad L / R","1    2    3"],["Racer   /   "+("Viridian" if game.pod.heavy else "Stratus"),"D-pad up","Tab"],["Resume","Start","Esc / P"]]
 	for i in rows.size():
 		var r = rows[i]
 		var a = y-195+i*30
-		_text(x-330,a,r[0],19,white)
+		_text(x-330,a,r[0],19,amber if i==8 else white)
 		_text(x+91,a,r[1],19,ice,2)
 		_text(x+330,a,r[2],19,gray,2)
 	_rect(x-330,y+100,660,1,gray)
@@ -185,42 +187,51 @@ func _outline(points,col,width=1.6):
 
 func _telemetry(x,y):
 	draw_set_transform(Vector2(x,y))
-	_panel(0,0,298,173)
-	var warn = p.heat>=T.HEAT_WARNING
-	var active = warn and p.pressure>=1.0
-	var color = fire if active else (amber if warn else ice)
-	_rect(0,0,4,173,color)
-	_text(17,27,"VANE",16,gray)
-	var moving = absf(p.vane-p.vane_target)>.00001
-	var number = clampi((floori(p.vane) if p.vane_target>p.vane else ceili(p.vane)) if moving else p.vane_target,0,4)
-	_text(78,28,"%d   %s"%[number+1,T.VANE_NAMES[number]],19,ice)
-	if moving:
-		_text(280,27,"TO   %d"%(p.vane_target+1),17,amber,2)
-	_rect(16,38,264,1,Color("365063"))
-	# Static plan view. A single outline colour intentionally groups both motors.
-	for side in [-1,1]:
-		var u = 66+side*29
+	var brass = Color("efa54a")
+	var mint = Color("72ffb4")
+	var warn = p.heat>=T.HEAT_WARNING and p.pressure>=1.
+	var hot = fire if warn else brass
+	var hp = 1.-p.damage*.01
+	var trace = mint if hp>.65 else (brass if hp>.32 else fire)
+	var heavy = game.pod.heavy
+	_panel(0,0,298,236,Color("081520ef"))
+	_text(18,25,"TWIN   /   02" if heavy else "TWIN   /   01",15,brass)
+	_text(279,25,"SHARED HP   %d%%"%floori(100*hp),16,trace,2)
+	_rect(16,35,266,1,Color("695035"))
+	var middle = Vector2(149,121)
+	for k in [-1,1]:
+		var port = k<0
+		var value = p.pressure if port else p.heat/T.DAMAGE_THRESHOLD
+		var col = ice if port else hot
+		var center = middle+Vector2(k*19,0)
+		var angle = PI if port else 0.
+		draw_arc(center,108,angle-.72,angle+.72,48,Color("86522e"),1.5,true)
+		for j in 23:
+			var a = angle+k*(-.65+j*.059)
+			var axis = Vector2.from_angle(a)
+			draw_line(center+axis*89,center+axis*103,col if j<roundi(23*value) else Color("324049"),4,true)
+		var cx = 149+k*51
+		var width = 23 if heavy else 17
 		var pts = []
-		for v in [Vector2(-9,0),Vector2(9,0),Vector2(14,7),Vector2(11,27),Vector2(14,43),Vector2(9,52),Vector2(-9,52),Vector2(-14,43),Vector2(-11,27),Vector2(-14,7),Vector2(-9,0)]:
-			pts.append(v+Vector2(u,56))
-		draw_colored_polygon(PackedVector2Array(pts),Color("153647"))
-		_outline(pts,ice)
-		for j in [7,11,31,35,45]:
-			_rect(u-9,56+j,18,1.5,gray)
-		_rect(u-3,72,6,10,ice)
-		draw_line(Vector2(u-side*9,102),Vector2(66+side*9,128),gray,2,true)
-	_outline([Vector2(49,82),Vector2(61,82),Vector2(65,78),Vector2(69,86),Vector2(74,82),Vector2(83,82)],ice,2)
-	_outline([Vector2(66,113),Vector2(78,130),Vector2(76,149),Vector2(56,149),Vector2(54,130),Vector2(66,113)],ice)
-	draw_circle(Vector2(66,134),5,gray)
-	var temp = p.heat/T.DAMAGE_THRESHOLD
-	var thermal = ("DAMAGE" if temp>=1 else "WARNING") if active else ("COOLING" if warn else "HEAT")
-	var bars = [["PRESSURE",p.pressure,ice],[thermal,temp,color],["SHARED HP",1-p.damage*.01,white if p.damage==0 else amber]]
-	for i in bars.size():
-		var a = 67+i*42
-		var item = bars[i]
-		_text(130,a,item[0],15,item[2])
-		_text(280,a,"%d%%"%floori(item[1]*100+.00001),16,item[2],2)
-		_rect(130,a+7,150,6,Color("314959"))
-		_rect(130,a+7,150*item[1],6,item[2])
-	_rect(130+150*T.HEAT_WARNING/T.DAMAGE_THRESHOLD,114,2,10,white)
+		for pt in [Vector2(-.7,0),Vector2(.7,0),Vector2(1,7),Vector2(1,54),Vector2(.76,63),Vector2(.76,92),Vector2(.94,96),Vector2(.94,112),Vector2(.67,121),Vector2(-.67,121),Vector2(-.94,112),Vector2(-.94,96),Vector2(-.76,92),Vector2(-.76,63),Vector2(-1,54),Vector2(-1,7),Vector2(-.7,0)]:
+			pts.append(Vector2(cx+pt.x*width,58+pt.y))
+		draw_colored_polygon(PackedVector2Array(pts),Color(trace,.085))
+		_outline(pts,Color(trace,.21),5.)
+		_outline(pts,trace,1.45)
+		for j in [7,11,46,52,66,73,81,88,98,105,111]:
+			var span = width*(.76 if j>60 and j<94 else .95)
+			draw_line(Vector2(cx-span,58+j),Vector2(cx+span,58+j),trace,1.1)
+		for j in [-1,1]:
+			draw_rect(Rect2(cx+width*j*.56-2,75,4,23),trace,false,1.)
+			if heavy: _outline([Vector2(cx+j*22,80),Vector2(cx+j*30,92),Vector2(cx+j*30,103),Vector2(cx+j*22,99)],trace,1.)
+		_rect(cx-3,74,6,26,Color(trace,.55))
+		_text(43 if port else 255,200,"BOOST" if port else "HEAT",14,col,1)
+		_text(43 if port else 255,222,"%d%%"%floori(value*100),17,col,1)
+		draw_line(Vector2(cx-k*width,113),Vector2(149+k*20,113),brass,2)
+	var moving = absf(p.vane-p.vane_target)>.00001
+	var number = (floori(p.vane+.00001) if p.vane_target>p.vane else ceili(p.vane-.00001)) if moving else p.vane_target
+	_text(149,91,"VANE",13,brass,1)
+	_text(149,125,str(number+1),34,white,1)
+	_text(149,149,"TO "+str(p.vane_target+1) if moving else "",14,amber,1)
+	_text(149,212,("VENT" if warn else T.VANE_NAMES[number]),16,hot if warn else white,1)
 	draw_set_transform(Vector2.ZERO)

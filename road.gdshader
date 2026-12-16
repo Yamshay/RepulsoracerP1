@@ -1,24 +1,27 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
+float line(float d,float w,float aa){
+	return 1.-smoothstep(w,w+aa,abs(d));
+}
 void fragment(){
 	vec2 p=UV;
 	float x=abs(p.x);
-	float y=p.y;
-	float fine=texture(grain,p/8.).r;
-	float rough=texture(grain,p*vec2(.04,.007)).r;
-	float seam = min(abs(fract((x+3.)/6.)-.5)*6.,abs(fract(y/15.)-.5)*15.);
-	float sep=1.-smoothstep(.012,.047,seam);
-	float longline=1.-smoothstep(.017,.064,abs(x-10.3));
-	float tread=1.-smoothstep(.0,2.,abs(x-7.));
-	float metal=step(18.5,x);
-	float edge=step(19.,x);
-	float grate=step(.29,fract(y*1.8))*step(x,20.5)*edge;
-	float stripe = (1.-smoothstep(.06,.12,abs(x-18.8))) + step(.78,fract(y/14.))*step(8.88,x)*step(x,9.02);
-	vec3 asphalt=vec3(.055,.071,.094)*(.59+fine*.38+rough*.55-.22*tread);
-	ALBEDO = mix(asphalt,vec3(.16,.19,.24)*(.76-.61*grate),metal)*(1.-.64*sep-.5*longline)+vec3(.46,.5,.55)*stripe;
-	METALLIC=.28+metal*.36;
-	ROUGHNESS=.31+.18*fine+.07*rough-.08*tread;
-	EMISSION=vec3(.015,.16,.23)*exp((x-21.)*.64)*(.65+.35*cos(y*.52));
-	SPECULAR=.47;
+	float aa=clamp(fwidth(p.x),.012,.20);
+	float ay=clamp(fwidth(p.y),.025,.35);
+	float u=abs(mod(x+3.5,7.)-3.5);
+	float v=abs(mod(p.y+floor(x/7.+.5)*6.,24.)-12.);
+	float seam=max(line(u-3.5,.022,aa),line(v-12.,.028,ay));
+	float channel=line(u-3.23,.083,aa);
+	float dash=line(v-8.,1.68,ay)*channel;
+	float brushed=texture(grain,p*vec2(2.,.035)).r;
+	vec3 ceramic=mix(vec3(.17,.246,.32),vec3(.25,.35,.44),brushed*.63+.23*step(3.5,x));
+	vec3 insert=vec3(.034,.074,.125);
+	ALBEDO=mix(ceramic,insert,max(seam,channel*.78));
+	float edge=line(x-18.3,.11,aa);
+	ALBEDO=mix(ALBEDO,vec3(.66,.84,.88),edge);
+	EMISSION=vec3(.04,.51,.72)*(dash+.48*edge);
+	ROUGHNESS=.51+.14*brushed-.14*channel;
+	METALLIC=.36+.22*channel;
+	SPECULAR=.32;
 }

@@ -122,32 +122,32 @@ func distance_to_turn(s,c):
 		return 0.0
 	return fposmod(c.start-t,length)
 
-# A separate arc-length guide bypasses T14 and T1. End tangents match
-# the two straights so a pit run can hand back to normal steering.
+# Both ends run parallel to the road, with the fork and merge on the right.
+const PIT_OFFSET = T.RAIL+T.PIT_WIDTH*.5
 func _build_pit():
-	pit_in = corners.back().start-505.0
-	pit_out = corners[0].end+126.0
+	pit_in = corners.back().start-362.0
+	pit_out = corners[0].end+55.0
 	pit.bake_interval = .6
-	var start = pos(pit_in)
-	var finish = pos(pit_out)
+	var start = pos(pit_in,PIT_OFFSET)
+	var finish = pos(pit_out,PIT_OFFSET)
 	var dir = forward(pit_out)
-	var elbow = start.x-179
+	var elbow = start.x-96
 	var lane = 56.0
-	var radius = (start.z-14-lane)*.5
+	var radius = (start.z-lane)*.5
 	var handle = radius*.552285
-	pit.add_point(start,Vector3.ZERO,Vector3.LEFT*65)
-	pit.add_point(Vector3(elbow,0,lane+2*radius),Vector3.RIGHT*65,Vector3.LEFT*handle)
+	pit.add_point(start,Vector3.ZERO,Vector3.LEFT*32)
+	pit.add_point(Vector3(elbow,0,lane+2*radius),Vector3.RIGHT*32,Vector3.LEFT*handle)
 	pit.add_point(Vector3(elbow-radius,0,lane+radius),Vector3.BACK*handle,Vector3.FORWARD*handle)
 	pit.add_point(Vector3(elbow,0,lane),Vector3.LEFT*handle,Vector3.RIGHT*150)
 	pit.add_point(Vector3(0,0,lane),Vector3.LEFT*150,Vector3.RIGHT*160)
 	# A right-hand arc leaves the garage apron inside the opening bend.
-	var join_point = finish-dir*106+right(pit_out)*14
+	var join_point = finish-dir*48
 	var radius_out = (join_point.z-lane)/(1.0-dir.x)
 	var apex = Vector3(join_point.x-radius_out*dir.z,0,lane)
 	var h = radius_out*4.0/3.0*tan(acos(dir.x)/4.0)
 	pit.add_point(apex,Vector3.LEFT*140,Vector3.RIGHT*h)
-	pit.add_point(join_point,-dir*h,dir*36)
-	pit.add_point(finish,-dir*36)
+	pit.add_point(join_point,-dir*h,dir*16)
+	pit.add_point(finish,-dir*16)
 	pit_length = pit.get_baked_length()
 	pit_line = pit.get_closest_offset(Vector3(0,0,lane))
 
@@ -157,13 +157,20 @@ func pit_dir(d):
 func pit_pos(d,x=0.0,y=0.0):
 	return pit.sample_baked(d)+pit_dir(d).cross(Vector3.UP)*x+Vector3.UP*y
 
-func barrier(s,side):
-	# Open aprons use a recovery field at the outer edge. Physical rails
-	# protect the main facilities and the outside of tight turns.
-	var station = fposmod(s,length)
-	if station<380 or station>length-380: return true
-	var k = segment(station).k
-	return absf(k)>.008 and k*side<0
+# Distance to the right rail. The same function builds the deck and
+# determines contacts. There is no divider across the approach or exit.
+func apron(s):
+	if s<=pit_in and s>pit_in-T.MERGE:
+		return smoothstep(pit_in-T.MERGE,pit_in,s)
+	if s>=pit_out and s<pit_out+T.MERGE:
+		return 1.0-smoothstep(pit_out,pit_out+T.MERGE,s)
+	return 0.0
+
+func route_point(d,lane):
+	return pit.sample_baked(clampf(d,0,pit_length)) if lane else pos(d)
+
+func route_forward(d,lane):
+	return pit_dir(clampf(d,0,pit_length)) if lane else forward(d)
 
 func grid_slot(i):
 	return Vector2(-18.0-floori(i/2.0)*T.GRID_PITCH-(i%2)*9, -8.0 if i%2==0 else 8.0)

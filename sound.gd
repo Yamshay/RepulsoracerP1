@@ -2,19 +2,21 @@ extends Node
 # All voices are synthesised locally at start-up. Loop oscillators use integer
 # frequencies so their phases match at the end of the one-second buffer.
 const T = preload("res://setup.gd")
-enum { PORT, STARBOARD, CORE, TURBINE, WIND, BRAKE, VANE, SCRAPE, SERVO, BOOST, BLEED, EDGE, IMPACT, PASS, RELEASE }
+enum { PORT, STARBOARD, CORE, TURBINE, WIND, BRAKE, VANE, SCRAPE, SERVO, BOOST, BLEED, EDGE, IMPACT, PASS, RELEASE, SHIFT, IGNITION }
 const RATE = 32000
 var voices = []
 var limiter
 var mute = false
 var spool = 0.0
+var selector = 2
+var burning = false
 var previous_gas = 0.0
 var gate = -1
 var rng = RandomNumberGenerator.new()
 
 func _ready():
 	rng.seed = 616
-	for j in RELEASE+1:
+	for j in IGNITION+1:
 		var clip = AudioStreamWAV.new()
 		var pcm = PackedByteArray()
 		pcm.resize(4*RATE)
@@ -32,12 +34,13 @@ func _ready():
 			var v = 0.0
 			match j:
 				PORT,STARBOARD:
-					var cycle = a*(37+j*2)+.17*sin((4+j)*a)
-					var pulse = pow(.5+.5*cos((12+j)*a),3)
-					v = .44*sin(cycle)+.26*sin(cycle*2+.52*sin(cycle))+.17*sin(cycle*3+.6)
-					v = tanh(1.46*(v*(.67+.33*pulse)+(.24+pulse*.47)*low+.15*sin(4*cycle)))
+					var cycle = (41+j*2)*a+.22*sin(a*(6+j))+.085*sin(a*13)
+					var pulse = pow(.5+.5*cos((14+j)*a),3)
+					var motor = .62*sin(cycle)+.36*sin(2*cycle+.5*sin(cycle))+.22*sin(3*cycle+.7)+.11*sin(6*cycle)
+					var grit = (.53*low+1.1*slow)*(.5+.7*pulse)
+					v = tanh(1.65*(motor*(.58+.35*pulse)+grit))
 				CORE:
-					v = tanh(1.24*(.59*sin(38*a+.33*sin(5*a))+.33*sin(76*a)+.52*low))
+					v = tanh(1.62*(.7*sin(46*a+.27*sin(a*7))+.28*sin(92*a)+.21*sin(139*a)+1.2*slow))
 				TURBINE:
 					v = .21*sin(a*236+.88*sin(19*a))+.14*sin(354*a)+.11*sin(710*a+.8*sin(13*a))+.48*low
 				WIND:
@@ -51,11 +54,18 @@ func _ready():
 				SERVO:
 					v = (.48*sin(330*a+.4*sin(18*a))+.26*sin(667*a)+.32*high)*(.65+.35*sin(24*a))
 				BOOST:
-					v = tanh(1.5*(.54*sin(58*a+.5*sin(4*a))+.54*low+.22*high+.18*sin(488*a)))
+					v = tanh(1.5*(.62*sin(67*a+.4*sin(7*a))+.86*low+1.28*slow+.22*high+.18*sin(411*a)))
 				BLEED:
 					v = (.83*high+.31*white+.14*sin(950*a))*(.78+.22*cos(9*a))
 				EDGE:
 					v = (.74*low+.21*sin(71*a))*(.55+.45*cos(15*a))
+				SHIFT:
+					# Valve latch, a short compression sweep and a quieter return.
+					v = (1.3*high+.84*sin(105*a+13*(1.-exp(-45*t))))*exp(-t*22)
+					v += (.94*low+.42*sin(a*(460.-615.*t)))*exp(-t*7)
+					v += (high+.52*sin(167*a))*exp(-absf(t-.173)*98.)
+				IGNITION:
+					v = (sin(48*a-8.*exp(-28*t))+2.2*slow+1.32*low)*exp(-t*5)
 				IMPACT:
 					v = (1.8*low+1.2*sin(55*a+6*(1-exp(-t*65))))*exp(-8*t)+white*exp(-35*t)
 				PASS:
@@ -100,16 +110,17 @@ func mix(p,paused,hit,dt,gates):
 	spool = lerpf(spool,gas,1-exp(-dt*6.2))
 	var travel = p.vane_target-p.vane
 	var compression = (4.-p.vane)*.25*speed*(1.-gas)
-	var load_gain = .09+T.AUDIO_LOAD*gas+.08*spool
-	var levels = [load_gain,load_gain,.13+.22*spool+.13*compression,.03+.12*spool+.09*compression,
+	var load_gain = .074+T.AUDIO_LOAD*gas+.062*spool
+	var lit = 1.0 if p.boost else 0.0
+	var levels = [load_gain,load_gain,.11+.22*spool+.15*compression+.07*lit,.03+.12*spool+.09*compression,
 		T.AUDIO_WIND*speed*speed,T.AUDIO_BRAKE*p.brake,T.AUDIO_AIR*p.air,.32*p.contact,
 		T.AUDIO_SERVO if absf(travel)>.001 else 0.,T.AUDIO_BOOST if p.boost else 0.,
-		T.AUDIO_VENT if p.vent else 0.,speed*(.35 if p.runoff else (.15 if p.curb else 0.)),.57,.26*speed,.34]
+		T.AUDIO_VENT if p.vent else 0.,speed*(.35 if p.runoff else (.15 if p.curb else 0.)),.57,.26*speed,.34,.55,.58]
 	for j in levels.size():
 		voices[j].volume_db = linear_to_db(maxf(.0001,levels[j]))
 	for j in 2:
-		voices[j].pitch_scale = .76+1.23*speed+.54*spool+(4.0-p.vane)*.055+(0.18 if p.boost else 0.0)+p.bank*(j-.5)*.26
-	voices[CORE].pitch_scale = .88+.51*speed+.24*spool+.56*compression+.26*p.brake
+		voices[j].pitch_scale = .80+.58*speed+.32*spool+(4.0-p.vane)*.096+.22*lit+p.bank*(j-.5)*.26
+	voices[CORE].pitch_scale = .86+.28*speed+.21*spool+.31*compression+.14*p.brake
 	voices[TURBINE].pitch_scale = .57+1.4*speed+.52*spool
 	voices[WIND].pitch_scale = .6+.58*speed
 	voices[BRAKE].pitch_scale = .62+1.18*speed
@@ -119,6 +130,12 @@ func mix(p,paused,hit,dt,gates):
 	voices[BOOST].pitch_scale = .82+.56*speed
 	voices[BLEED].pitch_scale = .72+.6*p.pressure
 	voices[EDGE].pitch_scale = .65+speed
+	if p.vane_target!=selector:
+		voices[SHIFT].pitch_scale = (1.2 if p.vane_target<selector else .84)+.05*p.vane_target
+		voices[SHIFT].play()
+		selector = p.vane_target
+	if p.boost and not burning: voices[IGNITION].play()
+	burning = p.boost
 	if hit: voices[IMPACT].play()
 	if previous_gas>.58 and gas<=.58 and speed>.18: voices[RELEASE].play()
 	previous_gas = gas

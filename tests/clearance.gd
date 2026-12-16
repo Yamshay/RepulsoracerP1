@@ -13,15 +13,21 @@ func _initialize():
 	world.create(road)
 	for s in range(-ceili(road.pit_length),int(road.length),3):
 		var p = road.pit_pos(-s) if s<0 else road.pos(s)
-		var radius = SIDE if s>=0 else (T.PIT_WIDTH*.5-.2)
-		if s<0:
-			radius = maxf(radius,(1.-smoothstep(0.,145.,-s))*(SIDE-T.POD_RADIUS)+T.POD_RADIUS)
+		var radius = T.RAIL if s>=0 else T.PIT_WIDTH*.5
+		var fwd = road.route_forward(absf(s),s<0)
+		if s>=0 and absf(s-road.pit_in)>1.6 and absf(s-road.pit_out)>1.6:
+			# At the divider tip the main and pit envelopes are separate.
+			# Expand the sampled envelope through both junctions.
+			var extra = road.apron(s)*T.PIT_WIDTH*.5
+			p += road.right(s)*extra
+			radius += extra
+			
 		var key = cell(p)
-		for x in range(-1,2):
-			for z in range(-1,2):
+		for x in range(-2,3):
+			for z in range(-2,3):
 				var n = key+Vector2i(x,z)
 				if not cells.has(n): cells[n] = []
-				cells[n].append([s,p,radius*radius])
+				cells[n].append([s,p,radius-1.2,fwd])
 	for ob in world.get_children():
 		if not ob is MeshInstance3D: continue
 		var vs = ob.mesh.get_faces()
@@ -45,7 +51,8 @@ func _initialize():
 					var p = start.lerp(end,float(k)/count)
 					p.y = 0
 					for item in cells.get(cell(p),[]):
-						if p.distance_squared_to(item[1])<item[2]:
+						var rel = p-item[1]
+						if absf(rel.dot(item[3]))<1.55 and absf(rel.dot(item[3].cross(Vector3.UP)))<item[2]:
 							blocked[item[0]] = [ob.get_index(),p]
 	print("Obstructed sample points ",blocked.size()," ",str(blocked).left(1000))
 	world.free()
